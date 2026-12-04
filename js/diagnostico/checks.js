@@ -49,6 +49,7 @@ export function buildChecks(ctx) {
         const r = await get('/me/top/tracks', { limit: 20, time_range: 'medium_term' });
         const items = r.data?.items ?? [];
         ctx.trackIds = items.map((t) => t.id).filter(Boolean);
+        ctx.isrcs = items.map((t) => t.external_ids?.isrc).filter(Boolean);
         if (items[0]?.album?.id) ctx.albumId = items[0].album.id;
         if (!ctx.artistId && items[0]?.artists?.[0]?.id) ctx.artistId = items[0].artists[0].id;
         return { r, note: r.ok ? `${items.length} canciones; external_ids (ISRC) presente: ${items.some((t) => t.external_ids?.isrc) ? 'sí' : 'no'}` : '' };
@@ -216,7 +217,86 @@ export function buildChecks(ctx) {
       skip: () => (!ctx.trackIds?.length ? 'Sin canciones de referencia' : null),
       run: async () => runReccoBeats(ctx),
     },
+    {
+      id: 'reccobeats-coverage', group: 'Servicios externos', label: 'ReccoBeats: cuántas de tus 20 canciones top conoce', expect: 'available', external: true,
+      skip: () => ((ctx.trackIds?.length ?? 0) < 2 ? 'Sin canciones de referencia' : null),
+      run: async () => runReccoBeatsCoverage(ctx),
+    },
+    {
+      id: 'musicbrainz', group: 'Servicios externos', label: 'MusicBrainz: géneros a partir del ISRC de tus canciones', expect: 'available', external: true,
+      skip: () => (!ctx.isrcs?.length ? 'Tus canciones no traen ISRC' : null),
+      run: async () => runMusicBrainz(ctx),
+    },
   ];
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchJson(url) {
+  try {
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    return { ok: res.ok, status: res.status, body: res.ok ? await res.json().catch(() => null) : null };
+  } catch {
+    return { ok: false, status: 0, body: null, blocked: true };
+  }
+}
+
+// Mide la cobertura real de ReccoBeats con 20 canciones y prueba si existe
+// una consulta directa de rasgos por ID de Spotify.
+async function runReccoBeatsCoverage(ctx) {
+  const base = config.endpoints.reccobeats;
+  const ids = ctx.trackIds.slice(0, 20);
+  const lookup = await fetchJson(`${base}/track?ids=${ids.join(',')}`);
+  if (lookup.blocked) return { r: { ok: false, status: 0 }, note: 'El navegador bloqueó la petición (CORS o red)' };
+  const found = lookup.body?.content ?? lookup.body?.tracks ?? [];
+
+  const direct = await fetchJson(`${base}/audio-features?ids=${ids.slice(0, 5).join(',')}`);
+  const directCount = (direct.body?.content ?? []).length;
+
+  return {
+    r: { ok: lookup.ok, status: lookup.status },
+    note: `Reconoce ${found.length} de ${ids.length} canciones. Consulta directa por ID de Spotify: HTTP ${direct.status || 'bloqueada'}, ${directCount} con rasgos.`,
+  };
+}
+
+// MusicBrainz: ISRC → grabación → artista → géneros. Máximo 1 petición por segundo.
+async function runMusicBrainz(ctx) {
+  const base = 'https://musicbrainz.org/ws/2';
+  const isrcs = ctx.isrcs.slice(0, 5);
+  let recordingsFound = 0;
+  let recordingsWithGenres = 0;
+  const artistIds = new Set();
+  let lastStatus = 0;
+
+  for (const isrc of isrcs) {
+    const res = await fetchJson(`${base}/isrc/${encodeURIComponent(isrc)}?inc=artist-credits+genres&fmt=json`);
+    lastStatus = res.status;
+    if (res.blocked) return { r: { ok: false, status: 0 }, note: 'El navegador bloqueó la petición (CORS o red)' };
+    const recordings = res.body?.recordings ?? [];
+    if (recordings.length) recordingsFound += 1;
+    if (recordings.some((rec) => rec.genres?.length)) recordingsWithGenres += 1;
+    const artistId = recordings[0]?.['artist-credit']?.[0]?.artist?.id;
+    if (artistId) artistIds.add(artistId);
+    await sleep(1100);
+  }
+
+  let artistsWithGenres = 0;
+  let genreCount = 0;
+  const artists = [...artistIds].slice(0, 3);
+  for (const id of artists) {
+    const res = await fetchJson(`${base}/artist/${id}?inc=genres+tags&fmt=json`);
+    lastStatus = res.status;
+    const genres = res.body?.genres ?? [];
+    const tags = res.body?.tags ?? [];
+    if (genres.length || tags.length) artistsWithGenres += 1;
+    genreCount += genres.length;
+    await sleep(1100);
+  }
+
+  return {
+    r: { ok: recordingsFound > 0, status: lastStatus },
+    note: `ISRC reconocidos: ${recordingsFound} de ${isrcs.length} (con géneros propios: ${recordingsWithGenres}). Artistas con géneros o etiquetas: ${artistsWithGenres} de ${artists.length} (${genreCount} géneros en total).`,
+  };
 }
 
 async function runReccoBeats(ctx) {
