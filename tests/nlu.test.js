@@ -166,6 +166,13 @@ test('Conversación: cumbias + «agrégale salsa» + «sin reggaetón» acumula'
   assertEqual(s.generosExcluidos.map((g) => g.query).join(), 'reggaeton');
 });
 
+test('Artistas: uno de tu perfil en una lista no borra a los demás, y se respeta el orden', () => {
+  const known = [{ id: 'LV', name: 'Los Vaguens' }];
+  const i = interpret('pon primero a José José y luego a Los Vaguens', { knownArtists: known });
+  assertEqual(i.artistasReferencia.map((a) => a.name).join(), 'Jose Jose,Los Vaguens');
+  assertEqual(i.artistasReferencia[1].id, 'LV', 'el de tu perfil ya trae su ID');
+});
+
 test('Conversación: una canción pedida no se repite al ajustar', () => {
   const s = convo(['pon la canción Tusa', 'más tranquilo']);
   assertEqual(s.cancionesPedidas.length, 0);

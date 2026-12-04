@@ -169,6 +169,7 @@ test('Canciones: «Amor Eterno» encuentra la versión de esa artista, no un cov
 
 test('Nombres: «Banda MS» reconoce «Banda MS de Sergio Lizárraga», pero «Selena» prefiere a Selena', () => {
   assert(nameSimilarity('Banda MS', 'Banda MS de Sergio Lizárraga') >= 0.85, 'prefijo');
+  assert(nameSimilarity('Los Vaguens', 'Los Vaguens y de José José') < 0.85, 'una lista no es un nombre');
   assert(nameSimilarity('Selena', 'Selena') > nameSimilarity('Selena', 'Selena Gomez'), 'exacto primero');
 });
 

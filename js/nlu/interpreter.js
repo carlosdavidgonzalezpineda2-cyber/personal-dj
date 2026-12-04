@@ -282,21 +282,23 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
   }
 
   // 4. Artistas de tu perfil mencionados por nombre.
+  // (Sus posiciones no bloquean una lista: en «de Los Vaguens y de José José» José José también cuenta.)
   const takenRanges = [];
+  const knownRanges = [];
   for (const hit of findKnownArtists(text, knownArtists)) {
     const before = text.slice(0, hit.start).trim().split(' ').slice(-3).join(' ');
     const relation = L.SIMILAR_MARKERS.some((m) => new RegExp(`(^| )${m}$`).test(before)) ? 'similar' : 'exacto';
     const ref = { name: hit.artist.name, id: hit.artist.id, relacion: relation };
     if (excludedAt(text, hit.start)) intent.artistasExcluidos.push({ name: ref.name, id: ref.id });
     else intent.artistasReferencia.push(ref);
-    takenRanges.push([hit.start, hit.end]);
+    knownRanges.push([hit.start, hit.end]);
     intent.reconocido.push(hit.artist.name);
     signals += 1;
   }
 
   // 5. Canciones concretas.
   for (const song of songPhrases(text)) {
-    if (takenRanges.some(([s, e]) => song.start < e && song.end > s)) continue;
+    if ([...takenRanges, ...knownRanges].some(([s, e]) => song.start < e && song.end > s)) continue;
     const split = song.title.lastIndexOf(' de ');
     intent.cancionesPedidas.push({
       titulo: titleCase(song.title),
@@ -341,7 +343,10 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
     const names = splitNames(phrase.words, wordIndexAt(text, phrase.start), commas);
     const group = names.length > 1 ? phrase.words.filter((w) => w !== 'a').join(' ') : null;
     let used = false;
+    const knownNames = [...intent.artistasReferencia, ...intent.artistasExcluidos].filter((a) => a.id).map((a) => simplifyName(a.name));
     for (const name of names) {
+      // Pedazo de un artista de tu perfil («Tyler» de «Tyler, The Creator»): ya está contado.
+      if (knownNames.some((k) => k.includes(simplifyName(name)))) continue;
       const kind = classifyName(name);
       if (kind.kind === 'vocab') continue;
       if (kind.kind === 'tentative' && phrase.relation === 'excluir') continue;
@@ -389,7 +394,7 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
   // 7. Mood, contexto y tempo. Mood y género son dimensiones distintas: se combinan.
   const hasMore = L.MORE.some((p) => hasPhrase(text, p));
   const hasLess = L.LESS.some((p) => hasPhrase(text, p));
-  const inName = (at) => takenRanges.some(([s, e]) => at >= s && at < e);
+  const inName = (at) => [...takenRanges, ...knownRanges].some(([s, e]) => at >= s && at < e);
   for (const mood of L.MOODS) {
     const at = mood.patterns.map((p) => findPhrase(text, p)).find((i) => i >= 0);
     if (at == null || at < 0 || inName(at)) continue;
@@ -427,6 +432,10 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
       }
     }
   }
+
+  // Los artistas quedan en el orden en que los escribiste (importa para «primero X y luego Y»).
+  const at = (a) => { const i = ` ${text} `.indexOf(` ${normalize(a.name).text} `); return i < 0 ? Infinity : i; };
+  intent.artistasReferencia.sort((a, b) => at(a) - at(b));
 
   // Orden de la lista: revuelta («en aleatorio», «no por partes») o por artista («primero X y luego Y»).
   const shuffle = L.ORDER_SHUFFLE.some((p) => hasPhrase(text, p));

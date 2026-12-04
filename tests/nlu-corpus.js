@@ -9,7 +9,7 @@
 
 const KNOWN = [
   { id: 'k1', name: 'Bad Bunny' }, { id: 'k2', name: 'Tyler, The Creator' }, { id: 'k3', name: 'Frank Ocean' },
-  { id: 'k4', name: 'Natalia Lafourcade' }, { id: 'k5', name: 'Peso Pluma' },
+  { id: 'k4', name: 'Natalia Lafourcade' }, { id: 'k5', name: 'Peso Pluma' }, { id: 'k6', name: 'Los Vaguens' },
 ];
 
 export const CORPUS = [
@@ -449,6 +449,15 @@ export const CORPUS = [
   ['ponme cuarenta y dos rolas de banda', { n: 42, inc: ['regional mexicano'] }],
   ['pon 60 canciones de Los Bukis y José José en aleatorio', { n: 60, art: ['los bukis|exacto', 'jose jose|exacto'], orden: 'aleatorio' }],
   ['que sean 50', { ses: true }],
+
+  // ---------- Artistas de tu perfil mezclados con otros ----------
+  ['pon música de los Vaguens y de José José', { art: ['los vaguens|exacto', 'jose jose|exacto'], known: true }],
+  ['pon música de José José y Los Vaguens', { art: ['jose jose|exacto', 'los vaguens|exacto'], known: true }],
+  ['pon Caifanes, Los Vaguens y Maná', { art: ['caifanes|exacto', 'los vaguens|exacto', 'mana|exacto'], known: true }],
+  ['reggaetón sin Bad Bunny ni Feid', { inc: ['reggaeton'], aexc: ['bad bunny', 'feid'], known: true }],
+  ['algo como Bad Bunny y Feid', { art: ['bad bunny|similar', 'feid|similar'], known: true }],
+  ['pon primero a José José y luego a Los Vaguens', { art: ['jose jose|exacto', 'los vaguens|exacto'], orden: 'secuencial', known: true }],
+  ['los vaguens', { art: ['los vaguens|exacto'], known: true }],
 ];
 
 export const KNOWN_ARTISTS = KNOWN;
