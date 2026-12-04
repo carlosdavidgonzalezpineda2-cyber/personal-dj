@@ -10,7 +10,7 @@
 // archivos: cualquier cambio produce una versión nueva y el navegador la detecta.
 
 // <build:start>
-const VERSION = '5dfb252068';
+const VERSION = '963408ac9c';
 const ASSETS = [
   "./",
   "./index.html",
@@ -87,6 +87,7 @@ const ASSETS = [
   "./js/ui/settings-panel.js",
   "./js/ui/status-indicator.js",
   "./js/ui/toast.js",
+  "./assets/fonts/big-shoulders-display-latin-wght-normal.woff2",
   "./assets/fonts/bricolage-grotesque-latin-wght-normal.woff2",
   "./assets/icons/apple-touch-icon.png",
   "./assets/icons/icon-192.png",

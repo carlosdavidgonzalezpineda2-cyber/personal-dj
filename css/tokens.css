@@ -1,7 +1,15 @@
-/* Tokens de diseño de PERSONAL DJ.
-   Idea: una cabina nocturna. Fondo ciruela profundo, texto color papel,
-   y un acento que cambia con el modo: azul de búsqueda en BUSCADOR,
-   ámbar de batería baja en AHORRO. El disco que gira es el único gesto llamativo. */
+/* Identidad visual de PERSONAL DJ: «sonidero de bolsillo».
+   Toma el lenguaje de los carteles de baile sonidero y los letreros pintados a mano:
+   noche verde de selva, rosa mexicano y cempasúchil, tipografía de cartel condensada.
+   La audacia vive en dos sitios: el letrero del modo y la cabina («Sonando»). */
+
+@font-face {
+  font-family: 'Big Shoulders Display';
+  src: url('../assets/fonts/big-shoulders-display-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 @font-face {
   font-family: 'Bricolage Grotesque';
@@ -12,30 +20,34 @@
 }
 
 :root {
-  /* Paleta base */
-  --c-noche: #1c1830;      /* fondo */
-  --c-tablero: #252040;    /* superficies */
-  --c-surco: #322a52;      /* superficies elevadas, burbuja del usuario */
-  --c-borde: #3f3664;      /* bordes y separadores */
-  --c-papel: #f3eee3;      /* texto principal */
-  --c-lavanda: #aca4c4;    /* texto secundario */
-  --c-tenue: #7d7499;      /* texto terciario, deshabilitado */
-  --c-error: #ff8b7a;
+  /* Paleta */
+  --c-noche: #0f2a27;      /* Monte: fondo, verde selva de noche */
+  --c-tablero: #163833;    /* Hoja: superficies */
+  --c-surco: #1f4841;      /* Musgo: superficies elevadas */
+  --c-borde: #2d5a52;      /* bordes y separadores */
+  --c-papel: #fff6e9;      /* Cal: texto principal y burbujas tuyas */
+  --c-lavanda: #a6c4bb;    /* Salvia: texto secundario */
+  --c-tenue: #6f948a;      /* texto terciario, deshabilitado */
+  --c-error: #ff8a6b;
+  --c-ok: #7fe0a6;
 
   /* Acentos por modo */
-  --c-buscador: #8fb4ff;
-  --c-ahorro: #f4b740;
+  --c-buscador: #ff2d8d;   /* Rosa mexicano */
+  --c-ahorro: #ffb01f;     /* Cempasúchil */
   --accent: var(--c-buscador);
-  --accent-ink: #14112a;   /* texto sobre el acento */
+  --accent-ink: #1a0712;   /* texto sobre el acento */
+  --accent-soft: rgb(255 45 141 / 0.14);
 
-  /* Tipografía: una sola familia, escala 13 / 15 / 17 / 22 / 30 */
+  /* Tipografía: cartel condensado + grotesca para leer */
+  --font-display: 'Big Shoulders Display', 'Arial Narrow', 'Roboto Condensed', sans-serif-condensed, sans-serif;
   --font: 'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --fs-xs: 0.8125rem;
-  --fs-sm: 0.9375rem;
-  --fs-md: 1.0625rem;
-  --fs-lg: 1.375rem;
-  --fs-xl: 1.875rem;
-  --lh-tight: 1.2;
+  --fs-xs: 0.8125rem;   /* 13 */
+  --fs-sm: 0.9375rem;   /* 15 */
+  --fs-md: 1.0625rem;   /* 17 */
+  --fs-lg: 1.375rem;    /* 22 */
+  --fs-xl: 2.125rem;    /* 34 */
+  --fs-poster: 2.75rem; /* 44 */
+  --lh-tight: 1.05;
   --lh-body: 1.5;
 
   /* Espaciado en pasos de 4 */
@@ -47,21 +59,24 @@
   --s-6: 32px;
   --s-7: 48px;
 
-  /* Radios según jerarquía: los controles son píldoras, los paneles no */
+  /* Radios por jerarquía: letreros casi rectos, controles en píldora, paneles suaves */
+  --r-sign: 3px;
   --r-sm: 6px;
-  --r-md: 12px;
+  --r-md: 14px;
   --r-pill: 999px;
 
   --header-h: 64px;
-  --player-h: 76px;
+  --player-h: 80px;
   --composer-h: 72px;
-  --aside-w: 360px;
+  --aside-w: 380px;
 
   --focus: 0 0 0 3px var(--c-noche), 0 0 0 5px var(--accent);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* El modo AHORRO tiñe la interfaz de ámbar. */
+/* El modo SOLO DESCARGADAS pinta la interfaz de cempasúchil. */
 [data-mode='ahorro'] {
   --accent: var(--c-ahorro);
+  --accent-ink: #2a1800;
+  --accent-soft: rgb(255 176 31 / 0.14);
 }

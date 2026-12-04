@@ -10,7 +10,7 @@ body.diag { display: block; height: auto; overflow: auto; }
 
 .diag__header { display: grid; gap: var(--s-3); margin-bottom: var(--s-5); }
 .diag__back { font-size: var(--fs-sm); text-decoration: none; }
-.diag__title { font-size: var(--fs-xl); letter-spacing: -0.02em; }
+.diag__title { font-family: var(--font-display); font-size: var(--fs-poster); font-weight: 900; line-height: 0.95; text-transform: uppercase; }
 .diag__lead { color: var(--c-lavanda); max-width: 60ch; }
 .diag__session { font-weight: 600; }
 .diag__meta { font-size: var(--fs-xs); color: var(--c-tenue); overflow-wrap: anywhere; }
@@ -26,7 +26,7 @@ body.diag { display: block; height: auto; overflow: auto; }
 }
 
 .diag-group { margin-bottom: var(--s-5); }
-.diag-group h2 { font-size: var(--fs-md); margin-bottom: var(--s-2); color: var(--c-lavanda); }
+.diag-group h2 { font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 800; margin-bottom: var(--s-2); color: var(--c-lavanda); }
 
 .diag-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--c-borde); }
 
@@ -45,8 +45,8 @@ body.diag { display: block; height: auto; overflow: auto; }
 .diag-row__note { grid-area: note; font-size: var(--fs-sm); color: var(--c-lavanda); }
 .diag-row__status { grid-area: status; font-size: var(--fs-xs); color: var(--c-tenue); text-align: right; font-variant-numeric: tabular-nums; }
 
-.diag-row[data-verdict='ok'] .diag-row__verdict { color: #7fdca4; }
-.diag-row[data-verdict='blocked'] .diag-row__verdict { color: var(--c-buscador); }
+.diag-row[data-verdict='ok'] .diag-row__verdict { color: var(--c-ok); }
+.diag-row[data-verdict='blocked'] .diag-row__verdict { color: var(--c-lavanda); }
 .diag-row[data-verdict='unexpected'] .diag-row__verdict { color: var(--c-ahorro); }
 .diag-row[data-verdict='error'] .diag-row__verdict { color: var(--c-error); }
 .diag-row[data-verdict='skipped'] .diag-row__verdict,

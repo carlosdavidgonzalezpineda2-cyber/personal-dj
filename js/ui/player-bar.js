@@ -119,7 +119,13 @@ export function initPlayerBar() {
       state.textContent = isPlaying
         ? `Sonando en ${player.device?.name ?? 'Spotify'}`
         : 'En pausa';
-      title.textContent = track.title;
+      if (title.textContent !== track.title) {
+        title.textContent = track.title;
+        // Cambio de canción: el letrero del título entra de abajo (respuesta a un cambio real).
+        title.classList.remove('is-changing');
+        void title.offsetWidth;
+        title.classList.add('is-changing');
+      }
       artist.textContent = track.artist;
     }
 

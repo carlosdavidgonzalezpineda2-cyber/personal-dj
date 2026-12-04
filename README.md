@@ -4,7 +4,7 @@ Un DJ personal sobre Spotify con el que hablas como por WhatsApp. Es una PWA hec
 
 Publicada en https://carlosdavidgonzalezpineda2-cyber.github.io/personal-dj/
 
-## Estado: fases 0 a 6
+## Estado: fases 0 a 11 (completo)
 
 | Qué | Estado |
 | --- | --- |
@@ -14,8 +14,13 @@ Publicada en https://carlosdavidgonzalezpineda2-cyber.github.io/personal-dj/
 | Fase 3: sesión PKCE (renovación segura entre pestañas, permisos faltantes, Premium) | Lista |
 | Fase 4: cliente de Spotify con caché, cuota y modo ahorro; MusicBrainz, ListenBrainz y ReccoBeats | Lista |
 | Fase 5: reproductor (navegador o app de Spotify), cola propia del DJ, selector de dispositivo | Probada en tu teléfono |
-| Fase 6: perfil musical (géneros, artistas, tendencias, rasgos, repetidas, olvidadas, diversidad) | Lista; falta probarla con tu biblioteca |
-| Intérprete, motor, reproductor, modos | Fases 5 a 9. La interfaz dice que aún no están; no los finge |
+| Fase 6: perfil musical (géneros, artistas, tendencias, rasgos, repetidas, olvidadas, diversidad) | Probada con tu biblioteca |
+| Fase 7: intérprete de lenguaje natural en español (reglas, sin red) | Lista |
+| Fase 8: motor de recomendación propio (puntuación ponderada, diversidad, transiciones) | Lista |
+| Fase 9: modos BUSCADOR y SOLO DESCARGADAS | Lista |
+| Fase 10: ajustes, valoraciones, guardar sesión como playlist, sesión recuperable | Lista |
+| Fase 11: integración y pruebas (78 automáticas + recorridos de punta a punta) | Lista |
+| Identidad visual «sonidero de bolsillo» | Lista |
 
 ## Requisitos
 
@@ -82,7 +87,7 @@ personal-dj/
 ├── manifest.webmanifest, sw.js    PWA: instalación y caché de la interfaz
 ├── tools/build-sw.py              Versión y lista de archivos del Service Worker
 ├── callback/index.html            Destino del Redirect URI
-├── assets/fonts/                  Bricolage Grotesque (licencia OFL incluida)
+├── assets/fonts/                  Big Shoulders Display y Bricolage Grotesque (licencias OFL incluidas)
 ├── assets/icons/                  Iconos de la app (normal, enmascarable, Apple)
 ├── css/                           tokens, base, layout, components, diagnostico, callback
 ├── js/
@@ -94,8 +99,11 @@ personal-dj/
 │   ├── player/                    sdk-player, player-adapter (SDK + Connect), queue-manager, track
 │   ├── profile/                   profile-sync, profile-model, genre-enricher, artist-graph, history, profile-service
 │   ├── music/                     taxonomy (familias de géneros), features (estimación y proveedor)
+│   ├── nlu/                       normalizer, lexicon.es, interpreter, intent-schema, context-merger, responses.es
+│   ├── engine/                    candidates, scorer, weights, diversity, sequencer, features, dj (orquestador)
+│   ├── modes/                     mode-manager (BUSCADOR / SOLO DESCARGADAS)
 │   ├── net/                       http con reintentos, limitador de ritmo
-│   ├── storage/                   db (IndexedDB), cache (con caducidad)
+│   ├── storage/                   db (IndexedDB), cache (con caducidad), settings (localStorage)
 │   ├── diagnostico/               checks, sdk-check, main (fase 0)
 │   ├── pwa/                       register-sw, install-prompt, network-status (fase 2)
 │   └── ui/                        chat, mensajes, cabina, insignia de modo, estado, avisos, demo
@@ -183,10 +191,46 @@ Escribe **«¿Qué sabes de mí?»** para ver tu perfil, o **«Actualizar mi per
 
 En modo SOLO DESCARGADAS no se hace la lectura completa (salvo que no haya perfil) ni se consultan MusicBrainz, ListenBrainz o ReccoBeats.
 
+## 10. Hablar con el DJ (fases 7 y 8)
+
+**Ejemplos que entiende:**
+- Pedidos: «algo como Tyler, The Creator pero más tranquilo», «indie melancólico sin ser demasiado lento», «pop para estudiar sin reggaetón», «música para correr», «sorpréndeme», «20 canciones para manejar de noche».
+- Ajustes sobre lo que suena: «más tranquilo», «menos triste», «más cosas nuevas», «sin electrónica», «no repitas».
+- Órdenes: «siguiente», «pausa», «me gusta» (la guarda en tu biblioteca), «esta no» (la salta y la anota), «¿qué suena?», «guarda esta sesión», «ajustes», «ayuda».
+
+**Cómo decide** (`js/engine/`):
+1. El intérprete separa **género**, **ánimo** y **contexto**, y los traduce a rangos de energía, valencia, bailabilidad, acústica y tempo. Si el mensaje modifica la sesión, lo combina con lo que ya sonaba.
+2. Reúne candidatas:
+   - de tu biblioteca;
+   - en BUSCADOR, también del artista de referencia y su discografía, de artistas parecidos (ListenBrainz), de la búsqueda por género y de los artistas que podrían gustarte.
+3. Puntúa cada una con `afinidad + contexto + energía + género + novedad − repetición − exclusión`. Los pesos se ajustan en **Ajustes**.
+4. Elige con diversidad: máximo 2 canciones por artista, y un tope de música nueva según lo que pediste («para estudiar» = sobre todo conocida).
+5. Ordena para que no haya saltos bruscos de energía, tempo o género.
+6. Explica qué entendió y de dónde sale cada canción. Si un artista no da resultados, lo dice en vez de poner cualquier cosa.
+
+## 11. Modos (fase 9)
+
+| | BUSCADOR | SOLO DESCARGADAS |
+| --- | --- | --- |
+| Se activa con | «ya tengo wifi», «busca música nueva», Ajustes | «tengo pocos datos», «modo ahorro», «sin internet», Ajustes |
+| De dónde elige | Tu biblioteca + descubrimiento | Solo playlists que marcaste como descargadas en **Ajustes** |
+| Búsquedas y servicios externos | Sí | Bloqueados antes de salir a la red |
+| Portadas | Sí | No se descargan |
+| Dónde suena | Donde elijas | La app de Spotify de tu teléfono (tiene las descargas) |
+
+**Límite real:** ninguna app puede saber qué tienes descargado ni reproducir esos archivos. El modo SOLO DESCARGADAS no gasta datos en búsquedas ni portadas, y pone a sonar tus descargas en la app oficial. Los comandos al reproductor sí usan un poco de datos (son mensajes de pocos KB).
+
+## 12. Identidad visual
+
+Concepto **«sonidero de bolsillo»**: carteles de baile sonidero y letreros pintados a mano.
+- Colores: noche verde de selva (`#0F2A27`), rosa mexicano (`#FF2D8D`) en BUSCADOR y cempasúchil (`#FFB01F`) en SOLO DESCARGADAS.
+- Tipografía: Big Shoulders Display (cartel) y Bricolage Grotesque (lectura), ambas con licencia OFL e incluidas en la app.
+- Detalles: el letrero del modo va inclinado; las canciones se muestran como setlist numerado; tus mensajes van en burbujas color cal; la cabina lleva una rejilla de bocina.
+
 ## Comprobaciones antes de publicar
 
 1. `python tools/build-sw.py`
-2. http://127.0.0.1:8888/tests/test.html : deben pasar todas (56 de 56 en la fase 6). Las pruebas usan una base de datos aparte y no tocan tu sesión.
+2. http://127.0.0.1:8888/tests/test.html : deben pasar todas (78 de 78). Las pruebas usan una base de datos aparte y no tocan tu sesión.
 
 ## Seguridad
 

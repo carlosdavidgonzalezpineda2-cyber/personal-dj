@@ -15,13 +15,13 @@ body.callback {
   margin-bottom: var(--s-2);
   border-radius: 50%;
   background:
-    radial-gradient(circle, var(--accent) 0 22%, transparent 23%),
-    repeating-radial-gradient(circle, #15122a 0 1.5px, #221d3d 1.5px 3px);
+    radial-gradient(circle, var(--c-noche) 0 7%, var(--accent) 8% 24%, transparent 25%),
+    repeating-radial-gradient(circle, #0a1d1b 0 1.5px, #12302c 1.5px 3px);
   animation: callback-spin 1.8s linear infinite;
 }
 @keyframes callback-spin { to { transform: rotate(1turn); } }
 
-.callback__title { font-size: var(--fs-lg); }
+.callback__title { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 900; text-transform: uppercase; line-height: 1; }
 .callback__text { color: var(--c-lavanda); }
 .callback__back { margin-top: var(--s-3); text-decoration: none; }
 

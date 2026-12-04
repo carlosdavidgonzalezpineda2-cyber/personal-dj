@@ -1,7 +1,7 @@
 body { display: block; height: auto; overflow: auto; }
 main { max-width: 44rem; margin: 0 auto; padding: var(--s-6) var(--s-4); display: grid; gap: var(--s-3); }
 #summary { font-weight: 650; }
-#summary[data-failed='0'] { color: #7fdca4; }
+#summary[data-failed='0'] { color: var(--c-ok); }
 #summary:not([data-failed='0']) { color: var(--c-error); }
 ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-1); }
 .ok { color: var(--c-papel); }

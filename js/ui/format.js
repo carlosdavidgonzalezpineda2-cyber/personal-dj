@@ -12,12 +12,22 @@ export function formatTime(ms) {
 
 // Portada generada cuando no hay imagen (modo ahorro, demostración o sin red):
 // dos tonos derivados del texto, siempre iguales para la misma canción.
+// Siempre dentro de la paleta del sonidero: rosa, cempasúchil, verde y cal.
+const COVER_PAIRS = [
+  ['#ff2d8d', '#5e0f37'],
+  ['#ffb01f', '#7a3d00'],
+  ['#3fbf9a', '#0f3d33'],
+  ['#ff6f61', '#5a1a12'],
+  ['#fff6e9', '#a6c4bb'],
+  ['#ff2d8d', '#ffb01f'],
+  ['#2a8c7a', '#ffb01f'],
+];
 export function generatedCover(seed = '') {
   let hash = 0;
   for (const char of seed) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
-  const hueA = hash % 360;
-  const hueB = (hueA + 40 + (hash % 80)) % 360;
-  return `linear-gradient(135deg, hsl(${hueA} 55% 58%), hsl(${hueB} 50% 34%))`;
+  const [a, b] = COVER_PAIRS[hash % COVER_PAIRS.length];
+  const angle = 100 + (hash % 120);
+  return `linear-gradient(${angle}deg, ${a}, ${b})`;
 }
 
 export function el(tag, className, text) {
