@@ -13,6 +13,7 @@ import { simplifyName } from '../core/text.js';
 const byLength = (list) => [...list].sort((a, b) => b.length - a.length);
 const EXCLUDE_MARKERS = byLength(L.EXCLUDE_MARKERS);
 const REFERENCE_MARKERS = byLength(L.REFERENCE_MARKERS);
+
 const GENRE_PATTERNS = L.GENRES.flatMap((g) => g.patterns.map((p) => ({ p, g }))).sort((a, b) => b.p.length - a.p.length);
 
 function applySet(intent, set) {
@@ -71,23 +72,49 @@ function findKnownArtists(text, knownArtists) {
     .filter((h, i, all) => !all.slice(0, i).some((o) => h.start < o.end && h.end > o.start));
 }
 
-/** Texto después de «como», «parecido a», «tipo»… hasta una palabra de corte. */
+const SIMILAR_SET = new Set(L.SIMILAR_MARKERS);
+
+/** Palabras de un nombre o lista de nombres a partir de una posición, hasta una palabra de corte. */
+function collectNames(words) {
+  const out = [];
+  for (const w of words) {
+    if (L.STOP_WORDS.has(w) || out.length >= 10) break;
+    out.push(w);
+  }
+  while (out.length && L.LIST_JOINERS.has(out.at(-1))) out.pop();
+  return out.join(' ');
+}
+
+/** Texto después de «de», «como», «parecido a»… con su relación: exacto o similar. */
 function referencePhrases(text) {
   const phrases = [];
   for (const marker of REFERENCE_MARKERS) {
     const re = new RegExp(`(^| )${marker} `, 'g');
     let m;
     while ((m = re.exec(text))) {
-      const rest = text.slice(m.index + m[0].length).split(' ');
-      const words = [];
-      for (const w of rest) {
-        if (L.STOP_WORDS.has(w) || words.length >= 5) break;
-        words.push(w);
-      }
-      if (words.length) phrases.push({ phrase: words.join(' '), start: m.index + m[0].length, marker });
+      const start = m.index + m[0].length;
+      const phrase = collectNames(text.slice(start).split(' '));
+      if (phrase) phrases.push({ phrase, start, relation: SIMILAR_SET.has(marker) ? 'similar' : 'exacto' });
     }
   }
-  return phrases;
+  // Si dos marcadores capturan lo mismo («pon música de X» y «música de X»), se queda uno.
+  return phrases.filter((p, i) => phrases.findIndex((q) => q.start === p.start) === i);
+}
+
+/** ¿Es vocabulario musical y no un nombre? («los 80», «algo tranquilo», «lo de siempre») */
+function isVocabulary(phrase) {
+  return Boolean(findGenres(phrase).length)
+    || L.MOODS.some((m) => m.patterns.some((p) => hasPhrase(phrase, p)))
+    || L.CONTEXTS.some((c) => c.patterns.some((p) => hasPhrase(phrase, p)))
+    || L.ERAS.some((e) => e.patterns.some((p) => hasPhrase(phrase, p)))
+    || [...L.DISCOVER, ...L.KNOWN, ...L.SURPRISE].some((p) => hasPhrase(phrase, p))
+    || /^(los |las )?\d{2,4}s?$/.test(phrase)
+    || L.NOT_A_NAME.test(phrase);
+}
+
+/** «los vaguens y jose jose» → ['los vaguens', 'jose jose'] (se guarda también la frase entera). */
+function splitNames(phrase) {
+  return phrase.split(/ (?:y|e) /).map((p) => p.trim()).filter(Boolean);
 }
 
 const titleCase = (s) => s.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
@@ -136,26 +163,48 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
   // 4. Artistas: primero los que ya están en tu perfil, luego frases tipo «como X».
   const takenRanges = genreHits.map((h) => [h.start, h.end]);
   for (const hit of findKnownArtists(text, knownArtists)) {
-    const ref = { name: hit.artist.name, id: hit.artist.id };
+    const before = text.slice(0, hit.start).trim().split(' ').slice(-3).join(' ');
+    const relation = L.SIMILAR_MARKERS.some((m) => new RegExp(`(^| )${m}$`).test(before)) ? 'similar' : 'exacto';
+    const ref = { name: hit.artist.name, id: hit.artist.id, relacion: relation };
     if (excludedAt(text, hit.start)) intent.artistasExcluidos.push(ref);
     else intent.artistasReferencia.push(ref);
     takenRanges.push([hit.start, hit.end]);
     intent.reconocido.push(hit.artist.name);
     signals += 1;
   }
-  for (const { phrase, start } of referencePhrases(text)) {
+  const addReference = (name, relation, group, excluded) => {
+    const target = excluded ? intent.artistasExcluidos : intent.artistasReferencia;
+    const pretty = titleCase(name);
+    if (target.some((a) => simplifyName(a.name) === simplifyName(pretty))) return;
+    target.push({ name: pretty, relacion: relation, ...(group && group !== name ? { grupo: titleCase(group) } : {}) });
+    intent.reconocido.push(pretty);
+    signals += 1;
+  };
+
+  const phrases = referencePhrases(text);
+  // «pon José José», «ponme Los Bukis»: un verbo de pedir seguido de un nombre, sin marcador.
+  const verb = L.PLAY_VERB.exec(text);
+  if (verb && !phrases.length) {
+    const rest = collectNames(text.slice(verb[0].length).split(' '));
+    if (rest) phrases.push({ phrase: rest, start: verb[0].length, relation: 'exacto' });
+  }
+  for (const { phrase, start, relation } of phrases) {
     const overlaps = takenRanges.some(([s, e]) => start < e && start + phrase.length > s);
-    const isVocab = findGenres(phrase).length
-      || L.MOODS.some((m) => m.patterns.some((p) => hasPhrase(phrase, p)))
-      || L.CONTEXTS.some((c) => c.patterns.some((p) => hasPhrase(phrase, p)))
-      || /^(el|la|los|las|un|una|lo|esto|eso|esta|este|antes|siempre|ayer|hace)\b/.test(phrase);
-    if (overlaps || isVocab) continue;
-    const name = titleCase(phrase);
-    const target = excludedAt(text, start) ? intent.artistasExcluidos : intent.artistasReferencia;
-    if (!target.some((a) => simplifyName(a.name) === simplifyName(name))) {
-      target.push({ name });
-      intent.reconocido.push(name);
+    if (overlaps) continue;
+    const names = splitNames(phrase).filter((n) => !isVocabulary(n));
+    if (!names.length || isVocabulary(phrase) && names.length === 1 && names[0] === phrase) continue;
+    const excluded = excludedAt(text, start);
+    for (const name of names) addReference(name, relation, names.length > 1 ? phrase : null, excluded);
+    takenRanges.push([start, start + phrase.length]);
+  }
+
+  // Épocas: «música de los 80», «rock noventero».
+  for (const era of L.ERAS) {
+    if (era.patterns.some((p) => hasPhrase(text, p))) {
+      intent.epoca = { from: era.from, to: era.to };
+      intent.reconocido.push(`años ${String(era.from).slice(2)}`);
       signals += 1;
+      break;
     }
   }
 

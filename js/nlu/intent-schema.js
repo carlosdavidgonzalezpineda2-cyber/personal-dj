@@ -7,10 +7,11 @@ export function emptyIntent() {
     comando: null,                 // next, pause, like, profile, modeAhorro, ...
     generosIncluidos: [],          // [{ family, query, label }]
     generosExcluidos: [],          // [{ family, query, label }]
-    artistasReferencia: [],        // [{ name, id? }]
+    artistasReferencia: [],        // [{ name, id?, relacion: 'exacto' | 'similar', grupo? }]
     artistasExcluidos: [],         // [{ name, id? }]
     moods: [],                     // ['relajado', 'melancolico', ...]
     contexto: null,                // 'estudio', 'ejercicio', ...
+    epoca: null,                   // { from: 1980, to: 1989 }
     energia: null,
     valencia: null,
     bailabilidad: null,

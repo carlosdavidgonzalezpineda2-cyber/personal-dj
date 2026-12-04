@@ -98,3 +98,38 @@ test('Respuesta: describe la sesión en lenguaje llano', () => {
 test('Saludos sin pedido piden aclaración', () => {
   assertEqual(I('hola').operacion, 'aclarar');
 });
+
+// ---------- Pedidos de artistas concretos ----------
+const refs = (text, opts) => interpret(text, opts).artistasReferencia.map((a) => `${a.name}|${a.relacion}`);
+
+test('Artistas: «música de los vaguens y José José» son dos artistas exactos', () => {
+  assertEqual(refs('pon música de los vaguens y José José').join(','), 'Los Vaguens|exacto,Jose Jose|exacto');
+});
+
+test('Artistas: los nombres con artículo no se descartan', () => {
+  assertEqual(refs('ponme Los Bukis').join(','), 'Los Bukis|exacto');
+  assertEqual(refs('canciones de La Arrolladora y El Tri').join(','), 'La Arrolladora|exacto,El Tri|exacto');
+});
+
+test('Artistas: «pon X» sin más pide ese artista', () => {
+  assertEqual(refs('pon José José').join(','), 'Jose Jose|exacto');
+  assertEqual(refs('ponme una de Bad Bunny').join(','), 'Bad Bunny|exacto');
+});
+
+test('Artistas: «como X» pide música parecida, no del mismo artista', () => {
+  assertEqual(refs('algo como Mon Laferte').join(','), 'Mon Laferte|similar');
+  assertEqual(refs('algo parecido a Frank Ocean').join(','), 'Frank Ocean|similar');
+});
+
+test('Artistas: vocabulario y frases hechas no se toman por nombres', () => {
+  for (const t of ['pon algo tranqui', 'ponme reggaeton', 'pon lo de siempre', 'música de los 80', 'pon musica para estudiar']) {
+    assertEqual(refs(t).length, 0, t);
+  }
+});
+
+test('Épocas: «música de los 80» y «rock noventero»', () => {
+  assertEqual(interpret('música de los 80').epoca.from, 1980);
+  const i = interpret('pon rock noventero');
+  assertEqual(i.epoca.from, 1990);
+  assertEqual(i.generosIncluidos[0].family, 'rock');
+});

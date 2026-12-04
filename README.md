@@ -194,6 +194,9 @@ En modo SOLO DESCARGADAS no se hace la lectura completa (salvo que no haya perfi
 ## 10. Hablar con el DJ (fases 7 y 8)
 
 **Ejemplos que entiende:**
+- Artistas concretos: «pon música de José José y Los Bukis», «ponme La Arrolladora», «una de Bad Bunny». Suenan **solo** canciones de esos artistas (se comprueba por su ID de Spotify, no por el nombre).
+- Música parecida: «algo como Mon Laferte», «parecido a Frank Ocean», «al estilo de…».
+- Épocas: «música de los 80», «rock noventero».
 - Pedidos: «algo como Tyler, The Creator pero más tranquilo», «indie melancólico sin ser demasiado lento», «pop para estudiar sin reggaetón», «música para correr», «sorpréndeme», «20 canciones para manejar de noche».
 - Ajustes sobre lo que suena: «más tranquilo», «menos triste», «más cosas nuevas», «sin electrónica», «no repitas».
 - Órdenes: «siguiente», «pausa», «me gusta» (la guarda en tu biblioteca), «esta no» (la salta y la anota), «¿qué suena?», «guarda esta sesión», «ajustes», «ayuda».
@@ -207,6 +210,8 @@ En modo SOLO DESCARGADAS no se hace la lectura completa (salvo que no haya perfi
 4. Elige con diversidad: máximo 2 canciones por artista, y un tope de música nueva según lo que pediste («para estudiar» = sobre todo conocida).
 5. Ordena para que no haya saltos bruscos de energía, tempo o género.
 6. Explica qué entendió y de dónde sale cada canción. Si un artista no da resultados, lo dice en vez de poner cualquier cosa.
+
+**Artistas pedidos:** «música de X» o «pon X» pide canciones de X; «como X» pide música parecida. Antes de elegir nada, cada nombre se busca en tu biblioteca y en Spotify. Si el nombre no coincide (por ejemplo, está mal escrito), el DJ responde «¿Quisiste decir…?» con botones para elegir, y no pone otra cosa en su lugar. En SOLO DESCARGADAS solo busca entre tus playlists descargadas.
 
 ## 11. Modos (fase 9)
 

@@ -7,7 +7,7 @@
 
 import * as ep from '../spotify/endpoints.js';
 import { normalizeTrack } from '../player/track.js';
-import { simplifyName } from '../core/text.js';
+import { simplifyName, nameSimilarity } from '../core/text.js';
 import { findArtistByName } from '../services/musicbrainz.js';
 import { similarArtists } from '../services/listenbrainz.js';
 import { ErrorCode } from '../core/errors.js';
@@ -53,34 +53,71 @@ export function libraryCandidates(raw, profile, { onlyTrackIds = null } = {}) {
 
 // ---------- descubrimiento ----------
 
-/** Busca al artista: primero en tu biblioteca, luego en Spotify. */
-export async function resolveArtist(name, raw) {
-  const target = simplifyName(name);
-  const local = Object.values(raw.artists ?? {}).find((a) => simplifyName(a.name) === target);
-  if (local) return { id: local.id, name: local.name, known: true };
+const SAME_NAME = 0.85; // parecido mínimo para dar por hecho que es el artista pedido
+
+/**
+ * Busca al artista: primero en tu biblioteca, luego en Spotify.
+ * @returns {Promise<{ status: 'ok'|'fuzzy'|'none', artist?: {id,name,known}, alternatives: string[] }>}
+ *   ok = coincide el nombre · fuzzy = Spotify sugiere otros nombres · none = nada
+ */
+export async function resolveArtist(name, raw, { allowSearch = true } = {}) {
+  const locals = Object.values(raw.artists ?? {});
+  const local = locals
+    .map((a) => ({ a, sim: nameSimilarity(a.name, name) }))
+    .sort((x, y) => y.sim - x.sim)[0];
+  if (local && local.sim >= SAME_NAME) return { status: 'ok', artist: { id: local.a.id, name: local.a.name, known: true }, alternatives: [] };
+  if (!allowSearch) return { status: 'none', alternatives: [] };
+
   const res = await soft(() => ep.search(`artist:"${name}"`, { type: 'artist', limit: 5 }));
-  const items = res?.artists?.items ?? [];
-  const best = items.find((a) => simplifyName(a.name) === target) ?? items[0];
-  return best ? { id: best.id, name: best.name, known: false } : null;
+  let items = res?.artists?.items ?? [];
+  if (!items.length) {
+    // Sin comillas Spotify tolera mejor las faltas de ortografía.
+    const loose = await soft(() => ep.search(name, { type: 'artist', limit: 5 }));
+    items = loose?.artists?.items ?? [];
+  }
+  const ranked = items.map((a) => ({ a, sim: nameSimilarity(a.name, name) })).sort((x, y) => y.sim - x.sim);
+  if (ranked[0] && ranked[0].sim >= SAME_NAME) {
+    return { status: 'ok', artist: { id: ranked[0].a.id, name: ranked[0].a.name, known: false }, alternatives: [] };
+  }
+  const alternatives = items.map((a) => a.name).filter((n, i, all) => n && all.indexOf(n) === i).slice(0, 3);
+  return { status: alternatives.length ? 'fuzzy' : 'none', alternatives };
 }
 
-async function artistTracks(artist, raw, limitTracks = 8) {
+/** Canciones DEL artista: las de tu biblioteca y, en BUSCADOR, búsqueda y discografía (por ID, no por nombre). */
+export async function artistOwnTracks(artist, raw, { discovery = true } = {}) {
   const out = [];
   for (const t of Object.values(raw.tracks ?? {})) {
-    if (t.artistIds?.includes(artist.id) && t.uri) out.push({ ...t, origin: 'reference', reason: `Es de ${artist.name}` });
+    if (t.artistIds?.includes(artist.id) && t.uri) out.push({ ...t, origin: 'artist', reason: `De ${artist.name}` });
   }
-  const albums = await soft(() => ep.getArtistAlbums(artist.id, { limit: 6 }));
+  if (!discovery) return out;
+
+  for (const offset of [0, 10]) {
+    const res = await soft(() => ep.search(`artist:"${artist.name}"`, { type: 'track', limit: 10, offset }));
+    for (const item of res?.tracks?.items ?? []) {
+      if (!(item.artists ?? []).some((a) => a.id === artist.id)) continue;
+      const t = normalizeTrack(item);
+      if (t?.uri) out.push({ ...t, origin: 'artist', reason: `De ${artist.name}` });
+    }
+  }
+  const albums = await soft(() => ep.getArtistAlbums(artist.id, { limit: 10 }));
   const list = albums?.items ?? [];
-  const picks = [list[0], list[Math.floor(Math.random() * list.length)]].filter(Boolean)
+  const picks = [list[0], list[1], list[2 + Math.floor(Math.random() * Math.max(1, list.length - 2))]]
+    .filter(Boolean)
     .filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i);
   for (const album of picks) {
-    const tracks = await soft(() => ep.getAlbumTracks(album.id, { limit: 15 }));
-    for (const item of (tracks?.items ?? []).slice(0, limitTracks)) {
+    const tracks = await soft(() => ep.getAlbumTracks(album.id, { limit: 20 }));
+    for (const item of tracks?.items ?? []) {
+      if (!(item.artists ?? []).some((a) => a.id === artist.id)) continue;
       const t = normalizeTrack(withAlbum(item, { id: album.id, images: album.images }));
-      if (t?.uri) out.push({ ...t, origin: 'reference', reason: `De ${artist.name}`, refSimilarity: 1 });
+      if (t?.uri) out.push({ ...t, origin: 'artist', reason: `De ${artist.name}` });
     }
   }
   return out;
+}
+
+async function artistTracks(artist, raw, limitTracks = 8) {
+  const own = await artistOwnTracks(artist, raw);
+  return own.slice(0, limitTracks * 2).map((t) => ({ ...t, origin: 'reference', reason: t.reason, refSimilarity: 1 }));
 }
 
 async function tracksByArtistName(name, reason, origin, extra = {}) {
@@ -111,49 +148,82 @@ async function similarTo(artist, { raw, enrichment, profile, max = 6 }) {
   return out;
 }
 
-async function byGenre(genre) {
+async function byGenre(genre, era) {
   const out = [];
+  const yearFilter = era ? ` year:${era.from}-${era.to}` : '';
   for (const offset of [0, 10 + Math.floor(Math.random() * 3) * 10]) {
-    const res = await soft(() => ep.search(`genre:"${genre.query}"`, { type: 'track', limit: 10, offset }));
+    const res = await soft(() => ep.search(`genre:"${genre.query}"${yearFilter}`, { type: 'track', limit: 10, offset }));
     for (const item of res?.tracks?.items ?? []) {
       const t = normalizeTrack(item);
-      if (t?.uri) out.push({ ...t, origin: 'genre', reason: `Del género ${genre.label ?? genre.query}`, genreQuery: genre.query, familiesHint: [{ family: genre.family, weight: 1 }] });
+      if (t?.uri) {
+        out.push({
+          ...t, origin: 'genre', reason: `Del género ${genre.label ?? genre.query}${era ? `, años ${String(era.from).slice(2)}` : ''}`,
+          genreQuery: genre.query, eraMatch: Boolean(era), familiesHint: [{ family: genre.family, weight: 1 }],
+        });
+      }
+    }
+  }
+  return out;
+}
+
+async function byEra(era) {
+  const out = [];
+  for (const offset of [0, 10, 20 + Math.floor(Math.random() * 3) * 10]) {
+    const res = await soft(() => ep.search(`year:${era.from}-${era.to}`, { type: 'track', limit: 10, offset }));
+    for (const item of res?.tracks?.items ?? []) {
+      const t = normalizeTrack(item);
+      if (t?.uri) out.push({ ...t, origin: 'era', reason: `De los años ${String(era.from).slice(2)}`, eraMatch: true });
     }
   }
   return out;
 }
 
 /**
- * @param {object} session   intención acumulada
+ * @param {object} session   intención acumulada (las referencias ya traen id si se resolvieron)
  * @param {object} data      { raw, enrichment, profile, mode, downloadedTrackIds, wantDiscovery }
  */
 export async function gatherCandidates(session, { raw, enrichment, profile, mode, downloadedTrackIds = null, wantDiscovery = true }) {
   const onlyTrackIds = mode === 'ahorro' ? downloadedTrackIds : null;
+  const discovery = mode !== 'ahorro';
+  const exact = session.artistasReferencia.filter((a) => a.id && a.relacion !== 'similar');
+  const similar = session.artistasReferencia.filter((a) => a.id && a.relacion === 'similar');
+
+  // «Música de X»: solo canciones de esos artistas.
+  if (exact.length) {
+    const all = [];
+    for (const ref of exact.slice(0, 4)) {
+      const own = await artistOwnTracks({ id: ref.id, name: ref.name }, raw, { discovery });
+      all.push(...own.filter((t) => !onlyTrackIds || onlyTrackIds.has(t.id)));
+    }
+    return dedupe(all);
+  }
+
   const all = [...libraryCandidates(raw, profile, { onlyTrackIds })];
 
-  if (mode !== 'ahorro' && wantDiscovery) {
-    for (const ref of session.artistasReferencia.slice(0, 2)) {
-      const artist = ref.id ? { id: ref.id, name: ref.name } : await resolveArtist(ref.name, raw);
-      if (!artist) continue;
-      ref.id = artist.id;
-      ref.name = artist.name;
+  if (discovery && wantDiscovery) {
+    for (const ref of similar.slice(0, 2)) {
+      const artist = { id: ref.id, name: ref.name };
       all.push(...await artistTracks(artist, raw));
       all.push(...await similarTo(artist, { raw, enrichment, profile }));
     }
-    for (const genre of session.generosIncluidos.slice(0, 2)) all.push(...await byGenre(genre));
+    for (const genre of session.generosIncluidos.slice(0, 2)) all.push(...await byGenre(genre, session.epoca));
+    if (session.epoca && !session.generosIncluidos.length) all.push(...await byEra(session.epoca));
 
-    // Sin artista ni género concretos pero con ganas de novedad: lo que podría gustarte.
-    if (!session.artistasReferencia.length && !session.generosIncluidos.length && (session.novedad ?? 0) >= 0.4) {
+    // Sin artista, género ni época, pero con ganas de novedad: lo que podría gustarte.
+    if (!similar.length && !session.generosIncluidos.length && !session.epoca && (session.novedad ?? 0) >= 0.4) {
       for (const s of (profile?.suggestedArtists ?? []).slice(0, 5)) {
         const tracks = await tracksByArtistName(s.name, `Te podría gustar (por ${s.because?.[0] ?? 'tus gustos'})`, 'suggested', { refSimilarity: Math.min(1, s.score) });
         all.push(...tracks.slice(0, 3));
       }
     }
   }
+  return dedupe(all);
+}
 
+function dedupe(list) {
   // Sin duplicados (misma canción o misma versión con otro ID).
   const seen = new Set();
-  return all.filter((c) => {
+  return list.filter((c) => {
     const key = `${simplifyName(c.title)}|${simplifyName(c.artist)}`;
     if (seen.has(c.id) || seen.has(key)) return false;
     seen.add(c.id);

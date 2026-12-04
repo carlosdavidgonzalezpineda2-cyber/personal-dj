@@ -110,3 +110,46 @@ test('Modo ahorro: prefiere la app de Spotify del teléfono', () => {
   setState('mode', 'buscador');
   assertEqual(preferredDevice([{ id: 'tel', type: 'Smartphone' }]), null);
 });
+
+// ---------- Artistas pedidos ----------
+import { mockFetch, resetState, fakeSession, isApi } from './helpers.js';
+import { resolveArtist, gatherCandidates } from '../js/engine/candidates.js';
+import { nameSimilarity } from '../js/core/text.js';
+
+const artistSearch = (items) => ({ body: { artists: { items } } });
+
+test('Nombres: el parecido tolera acentos y mayúsculas, no nombres distintos', () => {
+  assertEqual(nameSimilarity('José José', 'jose jose'), 1);
+  assert(nameSimilarity('Los Vaguens', 'Los Bukis') < 0.85, 'distintos');
+});
+
+test('Artistas: si Spotify devuelve otro nombre, se pregunta en vez de adivinar', async () => {
+  await resetState(); await fakeSession();
+  mockFetch((url) => (isApi(url, '/search') ? artistSearch([{ id: 'x1', name: 'Los Vagos' }, { id: 'x2', name: 'Los Bukis' }]) : { body: {} }));
+  const r = await resolveArtist('Los Vaguens', { artists: {} });
+  assertEqual(r.status, 'fuzzy');
+  assertEqual(r.alternatives.join(','), 'Los Vagos,Los Bukis');
+});
+
+test('Artistas: el nombre exacto se resuelve a su ID', async () => {
+  await resetState(); await fakeSession();
+  mockFetch((url) => (isApi(url, '/search') ? artistSearch([{ id: 'jj', name: 'José José' }]) : { body: {} }));
+  const r = await resolveArtist('Jose Jose', { artists: {} });
+  assertEqual(r.status, 'ok');
+  assertEqual(r.artist.id, 'jj');
+});
+
+test('Artistas: «música de X» solo junta canciones de X (por ID, no por nombre)', async () => {
+  await resetState(); await fakeSession();
+  const T = (id, artistId) => ({ id, uri: `spotify:track:${id}`, name: id, duration_ms: 200000, artists: [{ id: artistId, name: artistId }], album: { id: 'al', images: [] } });
+  mockFetch((url) => {
+    if (isApi(url, '/search')) return { body: { tracks: { items: [T('t1', 'jj'), T('t2', 'otro'), T('t3', 'jj')] } } };
+    if (url.pathname.includes('/albums')) return { body: { items: [] } };
+    return { body: {} };
+  });
+  const session = { ...emptyIntent(), artistasReferencia: [{ name: 'José José', id: 'jj', relacion: 'exacto' }] };
+  const raw = { tracks: { lib: { id: 'lib', uri: 'spotify:track:lib', title: 'lib', artist: 'Otro', artistIds: ['otro'] } }, artists: {} };
+  const out = await gatherCandidates(session, { raw, enrichment: {}, profile: {}, mode: 'buscador' });
+  assert(out.length >= 2, 'hay canciones');
+  assert(out.every((t) => t.artistIds.includes('jj')), 'todas de José José');
+});

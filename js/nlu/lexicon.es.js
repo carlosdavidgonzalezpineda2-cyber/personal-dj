@@ -88,9 +88,29 @@ export const MODE_BUSCADOR = ['ya tengo wifi', 'tengo wifi', 'ya hay wifi', 'mod
 export const EXCLUDE_MARKERS = ['sin', 'nada de', 'no quiero', 'que no sea', 'excepto', 'menos', 'pero no', 'cero', 'no me pongas', 'no pongas', 'evita', 'nada que sea', 'no'];
 
 // ---------- Referencias a artistas ----------
-export const REFERENCE_MARKERS = ['parecido a', 'parecida a', 'parecidas a', 'parecidos a', 'similar a', 'similares a', 'al estilo de', 'estilo', 'tipo', 'onda', 'como', 'algo de', 'canciones de', 'musica de', 'pon a', 'ponme a', 'pon de', 'pon algo de', 'algo como'];
+// «música DE X» pide canciones de X (exacto); «algo COMO X» pide música parecida (similar).
+export const EXACT_MARKERS = ['musica de', 'canciones de', 'una de', 'unas de', 'otra de', 'alguna de', 'algunas de', 'cancion de', 'rolas de', 'temas de', 'exitos de', 'lo mejor de', 'algo de', 'un poco de', 'pon a', 'ponme a', 'pon de', 'ponme de', 'pon algo de', 'ponme algo de', 'pon musica de', 'escuchar a', 'oir a', 'quiero escuchar', 'quiero oir'];
+export const SIMILAR_MARKERS = ['parecido a', 'parecida a', 'parecidas a', 'parecidos a', 'similar a', 'similares a', 'al estilo de', 'estilo', 'tipo', 'onda', 'como', 'algo como'];
+export const REFERENCE_MARKERS = [...EXACT_MARKERS, ...SIMILAR_MARKERS];
+// Verbos de pedir música: «pon José José», «ponme Los Bukis», «reproduce Bad Bunny».
+export const PLAY_VERB = /^(pon|ponme|ponle|pongan|reproduce|reproduceme|toca|tocame|quiero escuchar|quiero oir|escuchemos|pongamos|pon a|ponme a)( (por favor|porfa))? /;
 // Palabras que cortan el nombre de un artista («como Frank Ocean PERO más tranquilo»).
-export const STOP_WORDS = new Set(['pero', 'y', 'para', 'sin', 'que', 'con', 'mas', 'menos', 'aunque', 'o', 'tambien', 'por', 'porque', 'ni', 'en', 'algo', 'cuando', 'mientras', 'favor', 'ahora']);
+// «y» no corta: «Los Bukis y José José» es una lista de artistas.
+export const STOP_WORDS = new Set(['pero', 'para', 'sin', 'que', 'con', 'mas', 'menos', 'aunque', 'o', 'tambien', 'por', 'porque', 'ni', 'en', 'algo', 'cuando', 'mientras', 'favor', 'ahora', 'porfa', 'plis']);
+export const LIST_JOINERS = new Set(['y', 'e']);
+// Frases que empiezan como un nombre pero no lo son: «lo de siempre», «la de antes», «eso».
+export const NOT_A_NAME = /^(un|una|unas|uno|otra|otro|lo|esto|eso|esta|este|esa|ese|antes|siempre|ayer|hace|hoy|ahorita|ella|el de|la de|las de|los de|el que|la que|las que|los que|mi|mis|tu|tus|su|sus|nada|todo|todos|algo|musica|canciones|cancion|rolas|playlist|lista|favoritas)\b/;
+
+// ---------- Épocas ----------
+export const ERAS = [
+  { from: 1950, to: 1959, patterns: ['de los 50', 'los 50s', 'anos 50', 'cincuentera', 'cincuentero', 'cincuenteros', 'cincuenteras'] },
+  { from: 1960, to: 1969, patterns: ['de los 60', 'los 60s', 'anos 60', 'sesentera', 'sesentero', 'sesenteros', 'sesenteras'] },
+  { from: 1970, to: 1979, patterns: ['de los 70', 'los 70s', 'anos 70', 'setentera', 'setentero', 'setenteros', 'setenteras'] },
+  { from: 1980, to: 1989, patterns: ['de los 80', 'los 80s', 'de los 80s', 'anos 80', 'ochentera', 'ochentero', 'ochenteros', 'ochenteras', 'ochenteros'] },
+  { from: 1990, to: 1999, patterns: ['de los 90', 'los 90s', 'de los 90s', 'anos 90', 'noventera', 'noventero', 'noventeros', 'noventeras', 'noventeros'] },
+  { from: 2000, to: 2009, patterns: ['de los 2000', 'los 2000s', 'dosmilera', 'dosmilero', 'dosmileros', 'dosmileras', 'anos 2000'] },
+  { from: 2010, to: 2019, patterns: ['de los 2010', 'los 2010s', 'anos 2010'] },
+];
 
 // ---------- Modificadores de la sesión actual («más tranquilo», «menos triste») ----------
 // delta se suma al rango actual; con «menos» se resta.

@@ -36,7 +36,11 @@ const joinWords = (items) => (items.length <= 1 ? items.join('') : `${items.slic
 /** «indie melancólico, con energía media, sin reggaetón» */
 export function describeSession(s) {
   const parts = [];
-  if (s.artistasReferencia.length) parts.push(`en la onda de ${joinWords(s.artistasReferencia.map((a) => a.name))}`);
+  const exact = s.artistasReferencia.filter((a) => a.relacion !== 'similar');
+  const similar = s.artistasReferencia.filter((a) => a.relacion === 'similar');
+  if (exact.length) parts.push(`música de ${joinWords(exact.map((a) => a.name))}`);
+  if (similar.length) parts.push(`en la onda de ${joinWords(similar.map((a) => a.name))}`);
+  if (s.epoca) parts.push(`de los ${String(s.epoca.from).slice(2)}`);
   if (s.generosIncluidos.length) parts.push(joinWords(s.generosIncluidos.map(prettyGenre)));
   const energy = describeRange(s.energia, ENERGY);
   const mood = describeRange(s.valencia, VALENCE);
@@ -51,14 +55,15 @@ export function describeSession(s) {
   return parts.join(', ');
 }
 
-export function sessionIntro(session, { modified, newArtists, knownCount, total, mode }) {
+export function sessionIntro(session, { modified, newArtists, knownCount, total, mode, exact = false }) {
   const what = describeSession(session) || 'algo a tu medida';
   const lines = [];
   lines.push(modified ? `${pick(ACK)} Ajusto: ${what}.` : `${pick(ACK)} ${capitalize(what)}.`);
   const mix = [];
   if (knownCount) mix.push(`${knownCount} que ya conoces`);
   if (newArtists.length) mix.push(`${newArtists.length === 1 ? 'un artista nuevo' : `${newArtists.length} artistas nuevos`} (${joinWords(newArtists.slice(0, 3))})`);
-  if (mix.length) lines.push(`Son ${total} canciones: ${joinWords(mix)}.`);
+  if (exact) lines.push(`Son ${total} canciones.`);
+  else if (mix.length) lines.push(`Son ${total} canciones: ${joinWords(mix)}.`);
   if (mode === 'ahorro') lines.push('Modo SOLO DESCARGADAS: solo uso tus playlists marcadas, sin buscar nada nuevo.');
   return lines;
 }
@@ -71,7 +76,7 @@ export function familyNames(families) {
 
 export const HELP = [
   'Pídeme música como a un amigo. Por ejemplo:',
-  '«Algo como Tyler, The Creator pero más tranquilo», «pop para estudiar sin reggaetón», «sorpréndeme», «música para correr».',
+  '«Pon música de José José y Los Bukis», «algo como Tyler, The Creator pero más tranquilo», «pop para estudiar sin reggaetón», «sorpréndeme», «música para correr».',
   'Mientras suena: «más tranquilo», «menos triste», «siguiente», «me gusta», «esta no», «no repitas».',
   'Modos: «tengo pocos datos» (solo descargadas) y «ya tengo wifi» (buscar música nueva).',
   'También: «¿qué sabes de mí?», «mis descargadas», «guarda esta sesión», «ajustes».',

@@ -61,6 +61,7 @@ export function mergeIntent(session, intent, profile = null) {
 
   next.moods = [...new Set([...next.moods, ...intent.moods])];
   if (intent.contexto) next.contexto = intent.contexto;
+  if (intent.epoca) next.epoca = intent.epoca;
   if (intent.novedad != null) next.novedad = intent.novedad;
   if (intent.evitarRepetidas) next.evitarRepetidas = true;
   if (intent.cantidad) next.cantidad = intent.cantidad;
