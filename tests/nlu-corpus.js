@@ -5,7 +5,7 @@
 // Claves: op · cmd · inc (géneros) · exc (géneros excluidos) · art ('nombre|exacto' o 'nombre|similar';
 // con '?' al final = tentativo, solo si Spotify lo confirma) · aexc (artistas excluidos) · moods · ctx ·
 // era (año inicial) · modo · nov ('alta' | 'baja') · n · dur · d (deltas: { energy: -1 }) · sorp · noRep ·
-// E ('baja' | 'alta') · song (títulos pedidos) · ses (hay sesión) · known (artistas del perfil)
+// E ('baja' | 'alta') · song (títulos pedidos) · orden ('aleatorio' | 'secuencial') · ses (hay sesión) · known (artistas del perfil)
 
 const KNOWN = [
   { id: 'k1', name: 'Bad Bunny' }, { id: 'k2', name: 'Tyler, The Creator' }, { id: 'k3', name: 'Frank Ocean' },
@@ -428,6 +428,27 @@ export const CORPUS = [
   ['estoy aburrido', { op: 'aclarar' }],
   ['buenas noches', { op: 'aclarar' }],
   ['que onda', { op: 'aclarar' }],
+
+  // ---------- Orden de la lista y listas grandes ----------
+  ['Pon música de los Vaguens y de José José, Pero ponlo en aleatorio no por partes, es decir no pongas primero José José y despues los vaguens, ponlos en desorden dónde puede que sea primero los Vaguens, depues José José y así.',
+    { art: ['los vaguens|exacto', 'jose jose|exacto'], aexc: [], orden: 'aleatorio', sorp: false }],
+  ['pon José José y Los Bukis revueltos', { art: ['jose jose|exacto', 'los bukis|exacto'], orden: 'aleatorio' }],
+  ['pon a Bronco y a Los Temerarios mezclados', { art: ['bronco|exacto', 'los temerarios|exacto'], orden: 'aleatorio' }],
+  ['pon cumbias en desorden', { inc: ['cumbia'], orden: 'aleatorio', sorp: false }],
+  ['pon primero a José José y luego a Los Bukis', { art: ['jose jose|exacto', 'los bukis|exacto'], orden: 'secuencial' }],
+  ['pon algo aleatorio', { sorp: true }],
+  ['revuélvelas', { ses: true, op: 'modificar', orden: 'aleatorio' }],
+  ['ponme 29 canciones de cumbia', { n: 29, inc: ['cumbia'] }],
+  ['quiero 100 canciones', { n: 100 }],
+  ['pon 75 rolas de José José', { n: 75, art: ['jose jose|exacto'] }],
+  ['una lista de 100 canciones de rock', { n: 100, inc: ['rock'] }],
+  ['pon 150 canciones', { n: 100 }],
+  ['treinta y cinco canciones tranquilas', { n: 35, moods: ['relajado'] }],
+  ['veintinueve canciones', { n: 29 }],
+  ['una playlist de cien', { n: 100 }],
+  ['ponme cuarenta y dos rolas de banda', { n: 42, inc: ['regional mexicano'] }],
+  ['pon 60 canciones de Los Bukis y José José en aleatorio', { n: 60, art: ['los bukis|exacto', 'jose jose|exacto'], orden: 'aleatorio' }],
+  ['que sean 50', { ses: true }],
 ];
 
 export const KNOWN_ARTISTS = KNOWN;

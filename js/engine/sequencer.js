@@ -4,6 +4,53 @@
 
 import { familySimilarity } from '../music/taxonomy.js';
 
+/**
+ * Revuelve sin bloques: orden al azar, pero sin tres seguidas del mismo artista
+ * mientras queden otras. «José José y Los Vaguens revueltos» → JJ, LV, LV, JJ, LV, JJ…
+ * @param {object[]} tracks
+ * @param {() => number} [rand]
+ */
+export function mixShuffle(tracks, rand = Math.random) {
+  const artistOf = (t) => t?.artistIds?.[0] ?? t?.artist;
+  // Canciones de cada artista, ya revueltas.
+  const groups = new Map();
+  for (const t of [...tracks].sort(() => rand() - 0.5)) {
+    const a = artistOf(t);
+    if (!groups.has(a)) groups.set(a, []);
+    groups.get(a).push(t);
+  }
+  const out = [];
+  while (out.length < tracks.length) {
+    const last = artistOf(out.at(-1));
+    const runOfTwo = out.length >= 2 && artistOf(out.at(-2)) === last;
+    let options = [...groups.entries()].filter(([, list]) => list.length);
+    // Si a un artista le quedan tantas que después no se podrían repartir, le toca a él.
+    const remaining = tracks.length - out.length;
+    const [topArtist, topList] = options.reduce((m, o) => (o[1].length > m[1].length ? o : m));
+    const mustTop = topList.length > 2 * (remaining - topList.length) && !(runOfTwo && topArtist === last);
+    if (mustTop) options = [[topArtist, topList]];
+    // Nunca tres seguidas del mismo mientras haya otro; dos seguidas, a veces.
+    else if (last != null && options.length > 1 && (runOfTwo || rand() < 0.45)) options = options.filter(([a]) => a !== last);
+    // Al azar, pero pesa más quien tiene más canciones pendientes: así no se amontonan al final.
+    const weights = options.map(([, list]) => list.length ** 2);
+    let r = rand() * weights.reduce((a, b) => a + b, 0);
+    let chosen = options[0];
+    for (let i = 0; i < options.length; i += 1) { r -= weights[i]; if (r <= 0) { chosen = options[i]; break; } }
+    out.push(chosen[1].shift());
+  }
+  return out;
+}
+
+/** Por artista, en el orden en que los pediste («primero José José y luego Los Bukis»). */
+export function groupByArtistOrder(tracks, artistIds) {
+  const order = [...artistIds];
+  const rank = (t) => {
+    const i = order.findIndex((id) => t.artistIds?.includes(id));
+    return i < 0 ? order.length : i;
+  };
+  return [...tracks].map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(({ t }) => t);
+}
+
 export function transitionCost(a, b) {
   const fa = a.features ?? {};
   const fb = b.features ?? {};

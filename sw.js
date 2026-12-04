@@ -10,7 +10,7 @@
 // archivos: cualquier cambio produce una versión nueva y el navegador la detecta.
 
 // <build:start>
-const VERSION = 'f5e656f5fb';
+const VERSION = '7a7c3eabdb';
 const ASSETS = [
   "./",
   "./index.html",

@@ -103,26 +103,35 @@ export async function findSong(title, artist, raw, { allowSearch = true } = {}) 
 }
 
 /** Canciones DEL artista: las de tu biblioteca y, en BUSCADOR, búsqueda y discografía (por ID, no por nombre). */
-export async function artistOwnTracks(artist, raw, { discovery = true } = {}) {
+export async function artistOwnTracks(artist, raw, { discovery = true, want = 15 } = {}) {
   const out = [];
   for (const t of Object.values(raw.tracks ?? {})) {
     if (t.artistIds?.includes(artist.id) && t.uri) out.push({ ...t, origin: 'artist', reason: `De ${artist.name}` });
   }
   if (!discovery) return out;
 
-  for (const offset of [0, 10]) {
-    const res = await soft(() => ep.search(`artist:"${artist.name}"`, { type: 'track', limit: 10, offset }));
-    for (const item of res?.tracks?.items ?? []) {
+  // Más canciones pedidas → más páginas de búsqueda y más discos (Spotify da 10 por página).
+  const pages = Math.min(10, Math.max(2, Math.ceil((want * 1.5) / 10)));
+  for (let page = 0; page < pages; page += 1) {
+    const res = await soft(() => ep.search(`artist:"${artist.name}"`, { type: 'track', limit: 10, offset: page * 10 }));
+    const items = res?.tracks?.items ?? [];
+    for (const item of items) {
       if (!(item.artists ?? []).some((a) => a.id === artist.id)) continue;
       const t = normalizeTrack(item);
       if (t?.uri) out.push({ ...t, origin: 'artist', reason: `De ${artist.name}` });
     }
+    if (items.length < 10) break;
   }
-  const albums = await soft(() => ep.getArtistAlbums(artist.id, { limit: 10 }));
-  const list = albums?.items ?? [];
-  const picks = [list[0], list[1], list[2 + Math.floor(Math.random() * Math.max(1, list.length - 2))]]
-    .filter(Boolean)
-    .filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i);
+  const list = [];
+  for (const offset of want > 25 ? [0, 10, 20] : [0]) {
+    const albums = await soft(() => ep.getArtistAlbums(artist.id, { limit: 10, offset }));
+    list.push(...(albums?.items ?? []));
+    if ((albums?.items ?? []).length < 10) break;
+  }
+  const howMany = Math.min(list.length, Math.max(3, Math.ceil(want / 8)));
+  const rest = list.slice(2).sort(() => Math.random() - 0.5);
+  const picks = [...list.slice(0, 2), ...rest].slice(0, howMany)
+    .filter((a, i, all) => a && all.findIndex((b) => b.id === a.id) === i);
   for (const album of picks) {
     const tracks = await soft(() => ep.getAlbumTracks(album.id, { limit: 20 }));
     for (const item of tracks?.items ?? []) {
@@ -135,7 +144,7 @@ export async function artistOwnTracks(artist, raw, { discovery = true } = {}) {
 }
 
 async function artistTracks(artist, raw, limitTracks = 8) {
-  const own = await artistOwnTracks(artist, raw);
+  const own = await artistOwnTracks(artist, raw, { want: limitTracks });
   return own.slice(0, limitTracks * 2).map((t) => ({ ...t, origin: 'reference', reason: t.reason, refSimilarity: 1 }));
 }
 
@@ -167,10 +176,14 @@ async function similarTo(artist, { raw, enrichment, profile, max = 6 }) {
   return out;
 }
 
-async function byGenre(genre, era) {
+const pagesFor = (want, min) => Math.min(10, Math.max(min, Math.ceil((want * 1.5) / 10)));
+
+async function byGenre(genre, era, want = 15) {
   const out = [];
   const yearFilter = era ? ` year:${era.from}-${era.to}` : '';
-  for (const offset of [0, 10 + Math.floor(Math.random() * 3) * 10]) {
+  const pages = pagesFor(want, 2);
+  const offsets = pages === 2 ? [0, 10 + Math.floor(Math.random() * 3) * 10] : Array.from({ length: pages }, (_, i) => i * 10);
+  for (const offset of offsets) {
     const res = await soft(() => ep.search(`genre:"${genre.query}"${yearFilter}`, { type: 'track', limit: 10, offset }));
     for (const item of res?.tracks?.items ?? []) {
       const t = normalizeTrack(item);
@@ -185,9 +198,11 @@ async function byGenre(genre, era) {
   return out;
 }
 
-async function byEra(era) {
+async function byEra(era, want = 15) {
   const out = [];
-  for (const offset of [0, 10, 20 + Math.floor(Math.random() * 3) * 10]) {
+  const pages = pagesFor(want, 3);
+  const offsets = pages === 3 ? [0, 10, 20 + Math.floor(Math.random() * 3) * 10] : Array.from({ length: pages }, (_, i) => i * 10);
+  for (const offset of offsets) {
     const res = await soft(() => ep.search(`year:${era.from}-${era.to}`, { type: 'track', limit: 10, offset }));
     for (const item of res?.tracks?.items ?? []) {
       const t = normalizeTrack(item);
@@ -201,7 +216,7 @@ async function byEra(era) {
  * @param {object} session   intención acumulada (las referencias ya traen id si se resolvieron)
  * @param {object} data      { raw, enrichment, profile, mode, downloadedTrackIds, wantDiscovery }
  */
-export async function gatherCandidates(session, { raw, enrichment, profile, mode, downloadedTrackIds = null, wantDiscovery = true }) {
+export async function gatherCandidates(session, { raw, enrichment, profile, mode, downloadedTrackIds = null, wantDiscovery = true, target = 15 }) {
   const onlyTrackIds = mode === 'ahorro' ? downloadedTrackIds : null;
   const discovery = mode !== 'ahorro';
   const exact = session.artistasReferencia.filter((a) => a.id && a.relacion !== 'similar');
@@ -211,7 +226,7 @@ export async function gatherCandidates(session, { raw, enrichment, profile, mode
   if (exact.length) {
     const all = [];
     for (const ref of exact.slice(0, 4)) {
-      const own = await artistOwnTracks({ id: ref.id, name: ref.name }, raw, { discovery });
+      const own = await artistOwnTracks({ id: ref.id, name: ref.name }, raw, { discovery, want: Math.ceil(target / Math.min(4, exact.length)) + 5 });
       all.push(...own.filter((t) => !onlyTrackIds || onlyTrackIds.has(t.id)));
     }
     return dedupe(all);
@@ -222,11 +237,12 @@ export async function gatherCandidates(session, { raw, enrichment, profile, mode
   if (discovery && wantDiscovery) {
     for (const ref of similar.slice(0, 2)) {
       const artist = { id: ref.id, name: ref.name };
-      all.push(...await artistTracks(artist, raw));
+      all.push(...await artistTracks(artist, raw, Math.max(8, Math.ceil(target / 3))));
       all.push(...await similarTo(artist, { raw, enrichment, profile }));
     }
-    for (const genre of session.generosIncluidos.slice(0, 2)) all.push(...await byGenre(genre, session.epoca));
-    if (session.epoca && !session.generosIncluidos.length) all.push(...await byEra(session.epoca));
+    const genres = session.generosIncluidos.slice(0, 2);
+    for (const genre of genres) all.push(...await byGenre(genre, session.epoca, Math.ceil(target / genres.length)));
+    if (session.epoca && !genres.length) all.push(...await byEra(session.epoca, target));
 
     // Sin artista, género ni época, pero con ganas de novedad: lo que podría gustarte.
     if (!similar.length && !session.generosIncluidos.length && !session.epoca && (session.novedad ?? 0) >= 0.4) {

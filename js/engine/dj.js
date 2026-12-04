@@ -14,7 +14,7 @@ import { gatherCandidates, resolveArtist, findSong } from './candidates.js';
 import { candidateFeatures, familiesOfCandidate } from './features.js';
 import { scoreCandidate, isExcluded } from './scorer.js';
 import { selectDiverse } from './diversity.js';
-import { sequence } from './sequencer.js';
+import { sequence, mixShuffle, groupByArtistOrder } from './sequencer.js';
 import { getWeights } from './weights.js';
 import { fetchMissingFeatures } from '../music/features/feature-provider.js';
 import { loadProfileData, refreshProfile, saveEnrichment } from '../profile/profile-service.js';
@@ -139,8 +139,10 @@ async function replan({ modified = false, quiet = false } = {}) {
     // 1. Candidatas.
     const noveltyTarget = session.sorpresa ? 0.6
       : session.novedad ?? Math.min(0.7, 0.3 + (snapshot?.diversity?.noveltyNeed ?? 0) * 0.35);
+    // Cuántas canciones: las que pediste (hasta 100), o según el tiempo, o 15.
+    const requested = session.cantidad ?? (session.duracionMin ? Math.max(5, Math.round(session.duracionMin / AVG_TRACK_MIN)) : DEFAULT_COUNT);
     const candidates = await gatherCandidates(session, {
-      raw, enrichment, profile: snapshot, mode, downloadedTrackIds: downloaded,
+      raw, enrichment, profile: snapshot, mode, downloadedTrackIds: downloaded, target: requested,
       wantDiscovery: noveltyTarget >= 0.25 || session.artistasReferencia.length > 0 || session.generosIncluidos.length > 0,
     });
 
@@ -217,7 +219,7 @@ async function replan({ modified = false, quiet = false } = {}) {
     let pool = scored.filter((c) => c.id !== current?.id && !songIds.has(c.id) && !(modified && sessionTracks.has(c.id)) && !queuedIds.has(c.id));
 
     // Si pediste un género (o un artista), lo que no encaja queda fuera mientras haya suficiente.
-    const count = Math.max(0, (session.cantidad ?? (session.duracionMin ? Math.max(5, Math.round(session.duracionMin / AVG_TRACK_MIN)) : DEFAULT_COUNT)) - songs.length);
+    const count = Math.max(0, requested - songs.length);
     if (exactIds.size) {
       // «Música de X y Y»: únicamente canciones de esos artistas.
       pool = pool.filter((c) => c.artistIds?.some((id) => exactIds.has(id)));
@@ -243,13 +245,27 @@ async function replan({ modified = false, quiet = false } = {}) {
     // Cuánta música nueva cabe según lo pedido: «para estudiar» = sobre todo conocida.
     // Si pediste artistas concretos, todas pueden ser suyas y no hay tope de canciones nuevas.
     const maxNew = exactIds.size ? count : noveltyTarget <= 0.3 ? Math.ceil(count * 0.3) : noveltyTarget < 0.6 ? Math.ceil(count * 0.6) : count;
-    const chosen = selectDiverse(pool, count, {
+    // Varios artistas pedidos: se reparten parejo; si a uno le faltan canciones, los demás completan.
+    const maxPerArtist = Math.max(2, Math.ceil(count / 15));
+    let chosen = selectDiverse(pool, count, {
+      maxPerArtist,
       referenceArtistIds: exactIds.size ? exactIds : referenceIds,
-      maxPerReference: exactIds.size ? count : 3,
+      maxPerReference: exactIds.size ? Math.ceil(count / exactIds.size) : Math.max(3, maxPerArtist),
       maxNew,
     });
+    if (exactIds.size > 1 && chosen.length < count) {
+      const taken = new Set(chosen.map((c) => c.id));
+      chosen = [...chosen, ...selectDiverse(pool.filter((c) => !taken.has(c.id)), count - chosen.length, { maxPerArtist, referenceArtistIds: exactIds, maxPerReference: count, maxNew })];
+    }
     const startTrack = modified && current ? pool.find((c) => c.id === current.id) ?? { features: candidateFeatures({ id: current.id, artistIds: current.artistIds }, snapshot, enrichment.features), families: [] } : null;
-    const sequenced = chosen.length ? sequence(chosen, { start: startTrack }) : { ordered: [], maxJump: 0 };
+    // Orden: revuelto si lo pediste (o si pediste varios artistas: nunca en bloques), por artista si dijiste
+    // «primero X y luego Y», y si no, con transiciones suaves.
+    const exactOrder = session.artistasReferencia.filter((a) => exactIds.has(a.id)).map((a) => a.id);
+    let sequenced;
+    if (!chosen.length) sequenced = { ordered: [], maxJump: 0 };
+    else if (session.orden === 'aleatorio' || (exactIds.size > 1 && session.orden !== 'secuencial')) sequenced = { ordered: mixShuffle(chosen), maxJump: null };
+    else if (session.orden === 'secuencial' && exactIds.size > 1) sequenced = { ordered: groupByArtistOrder(sequence(chosen).ordered, exactOrder), maxJump: null };
+    else sequenced = sequence(chosen, { start: startTrack });
     // Las canciones que pediste por nombre van primero.
     const ordered = [...songs.map((t) => ({ ...t, why: t.reason })), ...sequenced.ordered];
     const { maxJump } = sequenced;
@@ -277,6 +293,9 @@ async function replan({ modified = false, quiet = false } = {}) {
         ? [`Va «${songs[0].title}» de ${songs[0].artist}${songs.length > 1 ? ` y ${songs.length - 1} más que pediste` : ''}.`, ...(ordered.length > songs.length ? [`Luego siguen ${ordered.length - songs.length} en esa onda.`] : [])]
         : sessionIntro(session, { modified, newArtists, knownCount, total: ordered.length, mode, exact: exactIds.size > 0 });
       for (const title of missingSongs) text.push(`No encontré la canción «${title}».`);
+      if (session.cantidad && ordered.length < session.cantidad) {
+        text.push(`Pediste ${session.cantidad} y encontré ${ordered.length} que encajan${mode === 'ahorro' ? ' en tus descargadas' : ''}.`);
+      }
       // Si algún artista no apareció, se dice (con sugerencias de nombre si las hay).
       if (unresolved.length) text.push(...notFoundMessage(unresolved, mode).text);
       pushMessage({

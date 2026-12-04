@@ -13,6 +13,7 @@ export function emptyIntent() {
     moods: [],                     // ['relajado', 'melancolico', ...]
     contexto: null,                // 'estudio', 'ejercicio', ...
     epoca: null,                   // { from: 1980, to: 1989 }
+    orden: null,                   // aleatorio (revuelta, sin bloques) | secuencial (por artista)
     energia: null,
     valencia: null,
     bailabilidad: null,

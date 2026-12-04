@@ -171,3 +171,31 @@ test('Nombres: «Banda MS» reconoce «Banda MS de Sergio Lizárraga», pero «S
   assert(nameSimilarity('Banda MS', 'Banda MS de Sergio Lizárraga') >= 0.85, 'prefijo');
   assert(nameSimilarity('Selena', 'Selena') > nameSimilarity('Selena', 'Selena Gomez'), 'exacto primero');
 });
+
+// ---------- Orden de la lista ----------
+import { mixShuffle, groupByArtistOrder } from '../js/engine/sequencer.js';
+
+const seeded = (s) => { let seed = (s * 7919 + 13) % 2147483647; const next = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; next(); next(); return next; };
+const tracksOf = (artist, n) => Array.from({ length: n }, (_, i) => ({ id: `${artist}${i}`, artistIds: [artist] }));
+
+test('Revuelto: dos artistas se mezclan, sin tres seguidas del mismo ni bloques', () => {
+  for (let seed = 1; seed <= 25; seed += 1) {
+    const out = mixShuffle([...tracksOf('JJ', 15), ...tracksOf('LV', 15)], seeded(seed));
+    assertEqual(out.length, 30);
+    const seq = out.map((t) => t.artistIds[0]);
+    for (let i = 2; i < seq.length; i += 1) assert(!(seq[i] === seq[i - 1] && seq[i] === seq[i - 2]), `3 seguidas (semilla ${seed}): ${seq.join(' ')}`);
+    const firstHalf = new Set(seq.slice(0, 15));
+    assert(firstHalf.size === 2, 'la primera mitad tiene de los dos');
+  }
+});
+
+test('Revuelto: no siempre empieza por el mismo artista', () => {
+  const firsts = new Set(Array.from({ length: 20 }, (_, s) => mixShuffle([...tracksOf('JJ', 5), ...tracksOf('LV', 5)], seeded(s + 1))[0].artistIds[0]));
+  assertEqual(firsts.size, 2);
+});
+
+test('Por artista: «primero José José y luego Los Bukis» respeta ese orden', () => {
+  const mixed = [...tracksOf('BK', 3), ...tracksOf('JJ', 3)].sort(() => 0.5 - Math.random());
+  const out = groupByArtistOrder(mixed, ['JJ', 'BK']).map((t) => t.artistIds[0]).join('');
+  assertEqual(out, 'JJJJJJBKBKBK');
+});

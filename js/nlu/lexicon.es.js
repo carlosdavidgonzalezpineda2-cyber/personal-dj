@@ -102,12 +102,23 @@ export const REFERENCE_MARKERS = [...EXACT_MARKERS, ...SIMILAR_MARKERS];
 export const PLAY_VERB = /^((me )?(puedes|podrias|pudieras) (poner|ponerme|tocar|reproducir)|me pones|me pondrias|pon|ponme|ponle|pongan|poner|reproduce|reproduceme|toca|tocame|quiero escuchar|quiero oir|escuchemos|pongamos|pon a|ponme a)( (por favor|porfa))? /;
 // Palabras que cortan el nombre de un artista («como Frank Ocean PERO más tranquilo»).
 // «y» no corta: «Los Bukis y José José» es una lista de artistas.
-export const STOP_WORDS = new Set(['pero', 'para', 'sin', 'que', 'con', 'mas', 'menos', 'aunque', 'tambien', 'pon', 'ponme', 'ponle', 'quiero', 'reproduce', 'toca', 'tocame', 'dale', 'mejor', 'asi', 'por', 'porque', 'en', 'algo', 'cuando', 'mientras', 'favor', 'ahora', 'porfa', 'plis']);
+export const STOP_WORDS = new Set(['ponlo', 'ponlos', 'ponla', 'ponlas', 'pongas', 'pongan', 'ponerlas', 'ponerlos', 'pero', 'para', 'sin', 'que', 'con', 'mas', 'menos', 'aunque', 'tambien', 'pon', 'ponme', 'ponle', 'quiero', 'reproduce', 'toca', 'tocame', 'dale', 'mejor', 'asi', 'por', 'porque', 'en', 'algo', 'cuando', 'mientras', 'favor', 'ahora', 'porfa', 'plis']);
 export const LIST_JOINERS = new Set(['y', 'e', 'o', 'u', 'ni', 'luego', 'despues', 'ademas']);
 // En un título de canción solo cortan estas («la que dice no me queda más» es todo el título).
 export const SONG_STOP = new Set(['pero', 'porfa', 'plis', 'aunque', 'mientras']);
 // Frases que empiezan como un nombre pero no lo son: «lo de siempre», «la de antes», «eso».
 export const NOT_A_NAME = /^(un|una|unas|unos|uno|otra|otro|otras|otros|lo|el nuevo|el ultimo|la nueva|la ultima|nuevo|nueva|ultimo|ultima|disco|album|esto|eso|esta|este|estas|estos|esa|ese|esas|esos|antes|siempre|ayer|hace|hoy|ahorita|ella|el de|la de|las de|los de|el que|la que|las que|los que|mi (playlist|lista|musica|top|biblioteca|cancion|canciones|favorita|favoritas|rola)|mis|tu|tus|su|sus|nada|todo|todos|algo|musica|canciones|cancion|rolas|playlist|lista|favoritas)\b/;
+
+// ---------- Orden de la lista ----------
+// «ponlas en aleatorio», «revueltas», «no por partes»: mezclar sin bloques por artista.
+export const ORDER_SHUFFLE = ['aleatorio', 'en aleatorio', 'aleatoria', 'aleatorias', 'al azar', 'revuelto', 'revueltos', 'revuelta', 'revueltas',
+  'revuelvelas', 'revuelvelos', 'mezclado', 'mezclados', 'mezclada', 'mezcladas', 'mezclalas', 'mezclalos', 'en desorden', 'desordenado',
+  'desordenados', 'desordenadas', 'intercalado', 'intercalados', 'intercaladas', 'intercalalas', 'intercalalos', 'alternado', 'alternadas',
+  'alternados', 'combinadas', 'combinados', 'no por partes', 'no en orden', 'sin orden', 'shuffle', 'modo aleatorio', 'random'];
+// «primero José José y luego Los Bukis»: por artista, en el orden en que los dijiste.
+export const ORDER_SEQUENTIAL = /\bprimero\b.*\b(luego|despues|al final)\b|\bpor partes\b|\ben orden\b|\bpor artista\b/;
+// Palabras de orden al principio de un nombre («primero a José José»): no son parte del nombre.
+export const ORDINAL_LEAD = /^((primero|primera|despues|luego|antes|al principio|al final|al ultimo|de ultimo|tambien) )+/;
 
 // ---------- Canciones concretas ----------
 // «pon la canción Payaso de Rodeo», «ponme la de El Triste»
@@ -129,7 +140,7 @@ export const VOCAB_EXTRA = ['en vivo', 'en espanol', 'en ingles', 'de antes', 'd
 export const NUMBER_WORDS = {
   tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14,
   quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veinticinco: 25, treinta: 30,
-  cuarenta: 40, cincuenta: 50,
+  cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100,
 };
 
 // Mensajes que no son nombres aunque no tengan nada más («hola», «estoy aburrido»).
@@ -194,5 +205,6 @@ export const COMMANDS = [
 ];
 
 // ---------- Cantidad ----------
-export const COUNT = /\b(\d{1,3}) (canciones|temas|rolas|cancion)\b/;
+export const COUNT = /\b(\d{1,3}) (canciones|temas|rolas|cancion)\b|\b(?:lista|playlist|sesion|mix) de (\d{1,3})\b/;
+export const MAX_COUNT = 100;
 export const DURATION = /\b(\d{1,3}) minutos\b|\b(una|1|media) hora\b|\b(\d) horas\b/;

@@ -23,7 +23,7 @@ const GENRE_PATTERNS = L.GENRES.flatMap((g) => g.patterns.map((p) => ({ p, g }))
 // Frases que describen música (no nombres): ánimo, contexto, época, tempo, novedad, adjetivos.
 const DESCRIPTIVE = byLength([
   ...L.MOODS.flatMap((m) => m.patterns), ...L.CONTEXTS.flatMap((c) => c.patterns), ...L.ERAS.flatMap((e) => e.patterns),
-  ...L.TEMPO.flatMap((t) => t.patterns), ...L.DISCOVER, ...L.KNOWN, ...L.SURPRISE, ...L.VOCAB_EXTRA,
+  ...L.TEMPO.flatMap((t) => t.patterns), ...L.DISCOVER, ...L.KNOWN, ...L.SURPRISE, ...L.VOCAB_EXTRA, ...L.ORDER_SHUFFLE,
 ]);
 
 // Palabras del vocabulario (una sola palabra, 6+ letras) para corregir faltas de ortografía.
@@ -156,7 +156,8 @@ function splitNames(words, firstIndex, commas) {
     if (commas.has(firstIndex + i)) { names.push(current); current = []; }
   });
   if (current.length) names.push(current);
-  return names.map((n) => n.join(' ')).filter(Boolean);
+  // «y de José José» → «jose jose»; «primero a José José» → «jose jose».
+  return names.map((n) => n.join(' ').replace(L.ORDINAL_LEAD, '').replace(/^(de|a) /, '')).filter(Boolean);
 }
 
 /**
@@ -177,7 +178,7 @@ function classifyName(name) {
     const at = findPhrase(name, p);
     if (at >= 0) cover(at, p.split(' ').length);
   }
-  words.forEach((w, i) => { if (L.FILLER_WORDS.has(w) || /^\d+s?$/.test(w)) covered[i] = true; });
+  words.forEach((w, i) => { if (L.FILLER_WORDS.has(w) || /^\d+s?$/.test(w) || w in L.NUMBER_WORDS || /^veinti/.test(w)) covered[i] = true; });
   const residueIdx = words.map((_, i) => i).filter((i) => !covered[i]);
   if (!residueIdx.length) return { kind: 'vocab' };
   if (!genres.length) return { kind: 'name' };
@@ -335,6 +336,8 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
 
   for (const phrase of phrases) {
     if (takenRanges.some(([s, e]) => phrase.start < e && phrase.end > s)) continue;
+    // «no pongas primero José José y después…» describe el orden, no quita a nadie.
+    if (phrase.relation === 'excluir' && L.ORDINAL_LEAD.test(`${phrase.words.join(' ')} `)) continue;
     const names = splitNames(phrase.words, wordIndexAt(text, phrase.start), commas);
     const group = names.length > 1 ? phrase.words.filter((w) => w !== 'a').join(' ') : null;
     let used = false;
@@ -425,15 +428,28 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
     }
   }
 
-  // 8. Novedad y sorpresa.
+  // Orden de la lista: revuelta («en aleatorio», «no por partes») o por artista («primero X y luego Y»).
+  const shuffle = L.ORDER_SHUFFLE.some((p) => hasPhrase(text, p));
+  if (shuffle) intent.orden = 'aleatorio';
+  else if (L.ORDER_SEQUENTIAL.test(text) && intent.artistasReferencia.length > 1) intent.orden = 'secuencial';
+  if (intent.orden) { intent.reconocido.push(intent.orden === 'aleatorio' ? 'en orden aleatorio' : 'por artista, en ese orden'); signals += 1; }
+  const asksContent = intent.artistasReferencia.length || intent.generosIncluidos.length || intent.moods.length || intent.contexto || intent.epoca;
+
+  // 8. Novedad y sorpresa. («aleatorio» junto a un pedido es el orden, no «sorpréndeme»)
   if (L.DISCOVER.some((p) => hasPhrase(text, p))) { intent.novedad = 0.85; intent.preferencia = 'desconocida'; intent.reconocido.push('descubrir'); signals += 1; }
   if (L.KNOWN.some((p) => hasPhrase(text, p))) { intent.novedad = 0.1; intent.preferencia = 'conocida'; intent.reconocido.push('conocidas'); signals += 1; }
-  if (L.SURPRISE.some((p) => hasPhrase(text, p))) { intent.sorpresa = true; intent.novedad ??= 0.6; intent.reconocido.push('sorpresa'); signals += 1; }
+  if (L.SURPRISE.some((p) => hasPhrase(text, p)) && !(shuffle && asksContent)) { intent.sorpresa = true; intent.novedad ??= 0.6; intent.reconocido.push('sorpresa'); signals += 1; }
 
   // 9. Cantidad («10 canciones», «diez canciones») y duración.
-  const withDigits = text.replace(/\b([a-z]+) (canciones|cancion|temas|rolas)\b/g, (m, w, unit) => (L.NUMBER_WORDS[w] ? `${L.NUMBER_WORDS[w]} ${unit}` : m));
+  // «treinta y cinco» → 35; «cien» → 100.
+  const withDigits = text
+    .replace(/\b(veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa) y (uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/g,
+      (m, tens, unit) => String(L.NUMBER_WORDS[tens] + ({ uno: 1, dos: 2 }[unit] ?? L.NUMBER_WORDS[unit])))
+    .replace(/\bveinti(uno|dos|tres|cuatro|seis|siete|ocho|nueve)\b/g, (m, unit) => String(20 + ({ uno: 1, dos: 2 }[unit] ?? L.NUMBER_WORDS[unit])))
+    .replace(/\b([a-z]+)\b(?= (canciones|cancion|temas|rolas)\b)/g, (w) => (L.NUMBER_WORDS[w] ? String(L.NUMBER_WORDS[w]) : w))
+    .replace(/\b(lista|playlist|sesion|mix) de ([a-z]+)\b/g, (m, k, w) => (L.NUMBER_WORDS[w] ? `${k} de ${L.NUMBER_WORDS[w]}` : m));
   const count = L.COUNT.exec(withDigits);
-  if (count) intent.cantidad = Math.min(50, Number(count[1]));
+  if (count) intent.cantidad = Math.max(1, Math.min(L.MAX_COUNT, Number(count[1] ?? count[3])));
   const duration = L.DURATION.exec(text);
   if (duration) intent.duracionMin = duration[1] ? Number(duration[1]) : duration[2] === 'media' ? 30 : duration[3] ? Number(duration[3]) * 60 : 60;
 
@@ -452,7 +468,7 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
   if (hasSession && adds && (intent.generosIncluidos.length || intent.artistasReferencia.length)) {
     intent.operacion = 'modificar';
     intent.agregar = true;
-  } else if (hasSession && (Object.keys(intent.deltas).length || (startsAsModifier && onlyAdjustments) || (onlyAdjustments && (intent.generosExcluidos.length || intent.artistasExcluidos.length || intent.evitarRepetidas)))) {
+  } else if (hasSession && (Object.keys(intent.deltas).length || (startsAsModifier && onlyAdjustments) || (onlyAdjustments && (intent.generosExcluidos.length || intent.artistasExcluidos.length || intent.evitarRepetidas || intent.orden || intent.cantidad)))) {
     intent.operacion = 'modificar';
     // En una modificación, «más tranquilo» se expresa como delta, no como rango absoluto.
     if (Object.keys(intent.deltas).length) { intent.energia = null; intent.valencia = null; intent.bailabilidad = null; }

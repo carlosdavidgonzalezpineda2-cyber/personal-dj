@@ -26,6 +26,7 @@ export function checkCase(text, exp) {
   if ('modo' in exp) want('modo', i.modo === exp.modo, i.modo);
   if ('nov' in exp) want('nov', exp.nov === 'alta' ? i.novedad >= 0.6 : i.novedad != null && i.novedad <= 0.2, i.novedad);
   if ('n' in exp) want('n', i.cantidad === exp.n, i.cantidad);
+  if ('orden' in exp) want('orden', i.orden === exp.orden, i.orden);
   if ('dur' in exp) want('dur', i.duracionMin === exp.dur, i.duracionMin);
   if ('sorp' in exp) want('sorp', i.sorpresa === exp.sorp, i.sorpresa);
   if ('noRep' in exp) want('noRep', i.evitarRepetidas === exp.noRep, i.evitarRepetidas);

@@ -21,6 +21,9 @@ const CONTEXT_LABEL = {
   casa: 'para hacer cosas en casa',
   manana: 'para la mañana',
   lluvia: 'para un día de lluvia',
+  trayecto: 'para el camino',
+  cena: 'para la cena',
+  calma: 'para relajarte',
 };
 
 // Etiquetas con acentos para mostrar (el intérprete trabaja sin acentos).
@@ -52,6 +55,8 @@ export function describeSession(s) {
   if (s.artistasExcluidos.length) parts.push(`sin ${joinWords(s.artistasExcluidos.map((a) => a.name))}`);
   if (s.novedad != null && s.novedad >= 0.7) parts.push('con mucho descubrimiento');
   else if (s.novedad != null && s.novedad <= 0.15) parts.push('solo cosas que conoces');
+  if (s.orden === 'aleatorio') parts.push('revueltas');
+  else if (s.orden === 'secuencial' && exact.length > 1) parts.push(`primero ${joinWords(exact.map((a) => a.name)).replace(/ y ([^,]*)$/, ' y luego $1')}`);
   return parts.join(', ');
 }
 
@@ -79,6 +84,7 @@ export const HELP = [
   '«Pon música de José José y Los Bukis», «algo como Tyler, The Creator pero más tranquilo», «pop para estudiar sin reggaetón», «sorpréndeme», «música para correr».',
   'Mientras suena: «más tranquilo», «menos triste», «otra parecida a esta», «más de este artista», «siguiente», «repite», «me gusta», «esta no», «no repitas».',
   'Canciones: «pon la canción Payaso de Rodeo» o «pon Despacito».',
+  'Listas: «40 canciones de José José y Los Bukis en aleatorio» (hasta 100).',
   'Modos: «tengo pocos datos» (solo descargadas) y «ya tengo wifi» (buscar música nueva).',
   'También: «¿qué sabes de mí?», «mis descargadas», «guarda esta sesión», «ajustes».',
 ];
