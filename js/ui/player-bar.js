@@ -96,7 +96,7 @@ export function initPlayerBar() {
     }
   });
 
-  subscribe('player', (player, all) => {
+  const renderPlayer = (player, all) => {
     const controllable = player.connection === 'ready' || all.demo;
     const track = player.playing;
 
@@ -123,12 +123,12 @@ export function initPlayerBar() {
       artist.textContent = track.artist;
     }
 
-    const coverKey = track ? `${track.id}|${track.cover ?? ''}` : null;
+    const coverKey = track ? `${track.id}|${track.cover ?? ''}|${all.mode}` : null;
     if (coverKey !== lastCoverKey) {
       lastCoverKey = coverKey;
       discLabel.replaceChildren();
       discLabel.style.removeProperty('--cover-bg');
-      if (track?.cover) {
+      if (track?.cover && all.mode !== 'ahorro') {
         const img = el('img');
         img.src = track.cover;
         img.alt = '';
@@ -149,7 +149,10 @@ export function initPlayerBar() {
     device.textContent = player.device
       ? `Dispositivo: ${player.device.isThisApp ? 'este navegador' : player.device.name}`
       : (player.connection === 'ready' ? 'Elegir dispositivo' : 'Sin dispositivo de Spotify');
-  });
+  };
+
+  subscribe('player', renderPlayer);
+  subscribe('mode', (_, all) => renderPlayer(all.player, all));
 
   subscribe('queue', (queue) => {
     const items = [

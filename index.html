@@ -48,6 +48,9 @@
           <button class="button button--small" id="connect-btn" type="button" aria-label="Conectar Spotify">Conectar<span class="wide-only"> Spotify</span></button>
           <button class="button button--small button--ghost" id="disconnect-btn" type="button" hidden>Desconectar</button>
         </div>
+        <button class="icon-button" id="settings-btn" type="button" aria-label="Ajustes">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
       </div>
     </header>
 
@@ -126,6 +129,16 @@
   </div>
 
   <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+
+  <dialog class="settings" id="settings" aria-labelledby="settings-heading">
+    <header class="settings__header">
+      <h2 id="settings-heading">Ajustes</h2>
+      <button class="icon-button" id="settings-close" type="button" aria-label="Cerrar ajustes">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="settings__body" id="settings-body"></div>
+  </dialog>
 
   <div class="update-bar" id="update-bar" role="status" hidden>
     <span>Hay una versión nueva de Personal DJ.</span>

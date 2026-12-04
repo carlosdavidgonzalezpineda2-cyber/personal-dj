@@ -2,7 +2,7 @@
 // Forma de un mensaje:
 // { id, role: 'dj' | 'user', kind?: 'text' | 'error', text: string | string[],
 //   note?: string, tracks?: Track[], chips?: string[],
-//   actions?: { label: string, event: string, primary?: boolean }[] }
+//   actions?: { label: string, event: string, payload?: object, primary?: boolean }[] }
 // Los chips envían su texto al DJ; las acciones emiten un evento (p. ej. instalar la app).
 // Track: { id, title, artist, why?, cover?, status?: 'playing' | 'queued' | 'selected' }
 // Todo el texto se inserta con textContent: nunca HTML venido de datos.
@@ -64,7 +64,7 @@ export function renderMessage(message, { onChip } = {}) {
       button.type = 'button';
       button.addEventListener('click', () => {
         actions.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        emit(action.event, { messageId: message.id });
+        emit(action.event, { ...(action.payload ?? {}), messageId: message.id });
       });
       actions.append(button);
     }

@@ -128,6 +128,7 @@ function schedulePoll() {
   else if (player.device?.isThisApp) wait = POLL.thisApp;
   else if (player.playing && !player.paused) wait = POLL.playing;
   else if (player.playing) wait = POLL.paused;
+  if (getState().mode === 'ahorro') wait *= 2; // menos consultas = menos datos
   pollTimer = setTimeout(async () => { await refresh(); schedulePoll(); }, wait);
 }
 

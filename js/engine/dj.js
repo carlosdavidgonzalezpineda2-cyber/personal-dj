@@ -1,0 +1,350 @@
+// El DJ: une intérprete, contexto, motor, modos y reproductor.
+//   mensaje → interpret() → mergeIntent() → candidatas → rasgos → puntuación
+//   → selección diversa → orden con transiciones suaves → cola → respuesta explicada.
+
+import { getState, setState } from '../core/store.js';
+import { emit } from '../core/event-bus.js';
+import { userMessage, ErrorCode } from '../core/errors.js';
+import { createLogger } from '../core/logger.js';
+import { interpret } from '../nlu/interpreter.js';
+import { mergeIntent } from '../nlu/context-merger.js';
+import { emptyIntent } from '../nlu/intent-schema.js';
+import { sessionIntro, HELP } from '../nlu/responses.es.js';
+import { gatherCandidates } from './candidates.js';
+import { candidateFeatures, familiesOfCandidate } from './features.js';
+import { scoreCandidate, isExcluded } from './scorer.js';
+import { selectDiverse } from './diversity.js';
+import { sequence } from './sequencer.js';
+import { getWeights } from './weights.js';
+import { fetchMissingFeatures } from '../music/features/feature-provider.js';
+import { loadProfileData, refreshProfile, saveEnrichment } from '../profile/profile-service.js';
+import { readHistory, recentTrackSets, recordFeedback } from '../profile/history.js';
+import { setMode, downloadedTrackIds, preferredDevice } from '../modes/mode-manager.js';
+import * as player from '../player/player-adapter.js';
+import { startSession, replaceSelection, plannedTracks } from '../player/queue-manager.js';
+import * as ep from '../spotify/endpoints.js';
+import { pushMessage } from '../ui/chat-view.js';
+import { profileMessage } from '../ui/profile-summary.js';
+import { settings } from '../storage/settings.js';
+
+const log = createLogger('dj');
+const DEFAULT_COUNT = 15;
+const AVG_TRACK_MIN = 3.5;
+
+let session = null;                 // intención acumulada
+const sessionTracks = new Set();    // canciones que el DJ ya usó en esta sesión
+
+const status = (s) => setState('dj', { status: s });
+const SESSION_TTL_MS = 6 * 3_600_000;
+
+/** Recupera la última sesión (si tiene menos de 6 h) para que «más tranquilo» funcione tras recargar. */
+export function initDj() {
+  const saved = settings.get('lastSession');
+  if (saved?.at && Date.now() - saved.at < SESSION_TTL_MS) session = saved.session;
+}
+
+function persistSession() {
+  settings.set('lastSession', { at: Date.now(), session });
+}
+
+function knownArtistsFor(raw, snapshot) {
+  const byId = new Map();
+  for (const a of snapshot?.artists ?? []) byId.set(a.id, { id: a.id, name: a.name });
+  for (const a of Object.values(raw?.artists ?? {})) if (!byId.has(a.id)) byId.set(a.id, { id: a.id, name: a.name });
+  return [...byId.values()];
+}
+
+// ---------- entrada principal ----------
+
+export async function handleMessage(text) {
+  const { raw, snapshot } = await loadProfileData();
+  const intent = interpret(text, { knownArtists: knownArtistsFor(raw, snapshot), hasSession: Boolean(session) });
+  log.debug('Intención', { op: intent.operacion, cmd: intent.comando, reconocido: intent.reconocido });
+
+  if (intent.modo) changeMode(intent.modo);
+
+  if (intent.operacion === 'comando') return runCommand(intent.comando);
+
+  if (intent.operacion === 'aclarar') {
+    pushMessage({
+      role: 'dj',
+      text: 'No te entendí del todo. ¿Qué se te antoja?',
+      chips: ['Algo tranqui', 'Sorpréndeme', 'Algo para bailar', 'Ayuda'],
+    });
+    return null;
+  }
+
+  // «No repitas» sin nada más: es un ajuste de la sesión.
+  if (intent.evitarRepetidas && !intent.reconocido.filter((r) => r !== 'sin repetir').length && session) {
+    session.evitarRepetidas = true;
+    pushMessage({ role: 'dj', text: 'Anotado: no repito nada de lo que sonó en las últimas horas.' });
+    return replan({ modified: true, quiet: true });
+  }
+
+  const modified = intent.operacion === 'modificar' && Boolean(session);
+  session = mergeIntent(session, intent, snapshot);
+  if (!modified) sessionTracks.clear();
+  return replan({ modified });
+}
+
+// ---------- planificar y reproducir ----------
+
+async function replan({ modified = false, quiet = false } = {}) {
+  if (getState().auth.status !== 'signed-in') {
+    pushMessage({ role: 'dj', text: 'Primero conecta tu cuenta de Spotify con el botón de arriba.' });
+    return null;
+  }
+  const mode = getState().mode;
+  status('thinking');
+  try {
+    const { raw, enrichment, snapshot } = await loadProfileData();
+    if (!raw) {
+      pushMessage({ role: 'dj', text: 'Todavía estoy leyendo tu biblioteca. Dame un momento y vuelve a pedírmelo.' });
+      refreshProfile();
+      return null;
+    }
+
+    const downloaded = mode === 'ahorro' ? downloadedTrackIds(raw) : null;
+    if (mode === 'ahorro' && !downloaded) {
+      pushMessage({
+        role: 'dj',
+        text: [
+          'Estoy en SOLO DESCARGADAS, pero no sé qué tienes descargado: Spotify no se lo dice a las apps.',
+          'Marca tus playlists descargadas y las uso sin buscar nada nuevo.',
+        ],
+        actions: [{ label: 'Marcar mis descargadas', event: 'ui:open-settings', payload: { section: 'descargas' }, primary: true }],
+      });
+      return null;
+    }
+
+    // 1. Candidatas.
+    status('searching');
+    const noveltyTarget = session.sorpresa ? 0.6
+      : session.novedad ?? Math.min(0.7, 0.3 + (snapshot?.diversity?.noveltyNeed ?? 0) * 0.35);
+    const candidates = await gatherCandidates(session, {
+      raw, enrichment, profile: snapshot, mode, downloadedTrackIds: downloaded,
+      wantDiscovery: noveltyTarget >= 0.25 || session.artistasReferencia.length > 0 || session.generosIncluidos.length > 0,
+    });
+
+    // 2. Rasgos (ReccoBeats solo en BUSCADOR; si no, estimación por género).
+    status('preparing');
+    if (mode !== 'ahorro') {
+      const missing = candidates.filter((c) => !(c.id in enrichment.features)).map((c) => c.id).slice(0, 200);
+      if (missing.length) {
+        await fetchMissingFeatures(missing, enrichment.features);
+        saveEnrichment(enrichment);
+      }
+    }
+    for (const c of candidates) {
+      c.families = familiesOfCandidate(c, snapshot);
+      c.features = candidateFeatures(c, snapshot, enrichment.features);
+    }
+
+    // Artista de referencia sin resultados: mejor decirlo que poner cualquier cosa.
+    if (session.artistasReferencia.length && mode !== 'ahorro') {
+      const fromReference = candidates.filter((c) => c.origin === 'reference' || c.origin === 'similar');
+      if (!fromReference.length) {
+        const names = session.artistasReferencia.map((a) => a.name).join(' ni ');
+        pushMessage({
+          role: 'dj',
+          text: `No encontré canciones de ${names} ni de artistas parecidos. ¿Está bien escrito? Si quieres, pídeme un género o un ánimo.`,
+          chips: ['Sorpréndeme', 'Algo tranqui'],
+        });
+        return null;
+      }
+    }
+
+    // Para puntuar, un artista de referencia aporta sus géneros (sin cambiar lo que pediste).
+    const scoringSession = { ...session };
+    if (!session.generosIncluidos.length && session.artistasReferencia.length) {
+      const refFamilies = new Map();
+      for (const ref of session.artistasReferencia) {
+        const fams = snapshot?.familiesByArtist?.[ref.id]
+          ?? candidates.find((c) => c.origin === 'similar')?.familiesHint ?? [];
+        for (const f of fams) refFamilies.set(f.family, Math.max(refFamilies.get(f.family) ?? 0, f.weight));
+      }
+      scoringSession.generosIncluidos = [...refFamilies.keys()].map((family) => ({ family, query: null, label: family }));
+    }
+
+    // 3. Puntuación.
+    const history = await readHistory();
+    const { played2h, played24h } = recentTrackSets(history);
+    const ctx = {
+      session: scoringSession,
+      profile: snapshot,
+      weights: getWeights(),
+      noveltyTarget,
+      knownTracks: new Set(Object.keys(raw.tracks ?? {})),
+      knownArtists: new Set(Object.keys(raw.artists ?? {})),
+      playedSession: sessionTracks,
+      played2h,
+      played24h,
+      echoArtistId: snapshot?.diversity?.echoChamber && snapshot.diversity.reason === 'artista' ? snapshot.diversity.topArtistId : null,
+    };
+    const scored = candidates
+      .filter((c) => !isExcluded(c, session, c.families))
+      .map((c) => ({ ...c, score: scoreCandidate(c, ctx) }))
+      .map((c) => ({ ...c, noveltyValue: c.score.noveltyValue }));
+
+    // Que «cuando suena X» no se repita la que ya está sonando ni lo ya encolado.
+    const current = getState().player.playing;
+    const queuedIds = new Set(modified ? plannedTracks().map((t) => t.id) : []);
+    let pool = scored.filter((c) => c.id !== current?.id && !(modified && sessionTracks.has(c.id)) && !queuedIds.has(c.id));
+
+    // Si pediste un género (o un artista), lo que no encaja queda fuera mientras haya suficiente.
+    const count = session.cantidad ?? (session.duracionMin ? Math.max(5, Math.round(session.duracionMin / AVG_TRACK_MIN)) : DEFAULT_COUNT);
+    if (scoringSession.generosIncluidos.length) {
+      const fitting = pool.filter((c) => c.score.parts.genero >= 0.45);
+      if (fitting.length >= Math.min(count, 8)) pool = fitting;
+    }
+
+    if (!pool.length) {
+      pushMessage({ role: 'dj', text: mode === 'ahorro'
+        ? 'En tus descargadas no encontré nada que encaje con eso. Prueba con algo más general o marca más playlists.'
+        : 'No encontré canciones que encajen con eso. ¿Lo intentamos más general?',
+      chips: ['Sorpréndeme', 'Algo tranqui'] });
+      return null;
+    }
+
+    // 4. Selección diversa y orden.
+    const referenceIds = new Set(session.artistasReferencia.map((a) => a.id).filter(Boolean));
+    // Cuánta música nueva cabe según lo pedido: «para estudiar» = sobre todo conocida.
+    const maxNew = noveltyTarget <= 0.3 ? Math.ceil(count * 0.3) : noveltyTarget < 0.6 ? Math.ceil(count * 0.6) : count;
+    const chosen = selectDiverse(pool, count, { referenceArtistIds: referenceIds, maxPerReference: 3, maxNew });
+    const startTrack = modified && current ? pool.find((c) => c.id === current.id) ?? { features: candidateFeatures({ id: current.id, artistIds: current.artistIds }, snapshot, enrichment.features), families: [] } : null;
+    const { ordered, maxJump } = sequence(chosen, { start: startTrack });
+    ordered.forEach((t) => sessionTracks.add(t.id));
+    persistSession();
+
+    // 5. Reproducir.
+    let deviceId;
+    if (mode === 'ahorro') {
+      const devices = await player.listDevices().catch(() => []);
+      deviceId = preferredDevice(devices)?.id;
+      if (!deviceId) {
+        pushMessage({ role: 'dj', text: 'Abre la app de Spotify en tu teléfono: tus descargas viven ahí. Si suena en el navegador, sí gasta datos.' });
+      }
+    }
+    const isPlaying = Boolean(getState().player.playing);
+    if (modified && isPlaying) await replaceSelection(ordered);
+    else if (!(await startSession(ordered, { deviceId }))) return null;
+
+    // 6. Explicar.
+    if (!quiet) {
+      const newArtists = [...new Set(ordered.filter((t) => t.noveltyValue === 1).map((t) => t.artist.split(',')[0]))];
+      const knownCount = ordered.filter((t) => t.noveltyValue === 0).length;
+      pushMessage({
+        role: 'dj',
+        text: sessionIntro(session, { modified, newArtists, knownCount, total: ordered.length, mode }),
+        tracks: ordered.slice(0, 5).map((t) => ({ ...t, why: t.reason })),
+        note: session.reconocido?.length ? `Entendí: ${session.reconocido.join(', ')}.` : null,
+      });
+    }
+    log.info(`Sesión: ${ordered.length} canciones, salto máximo ${maxJump}`);
+    return ordered;
+  } catch (error) {
+    log.warn('No se pudo preparar la sesión', error);
+    pushMessage({ role: 'dj', kind: 'error', text: userMessage(error) });
+    return null;
+  } finally {
+    status('idle');
+  }
+}
+
+// ---------- órdenes ----------
+
+function changeMode(mode) {
+  const changed = setMode(mode, 'chat');
+  if (!changed) return;
+  pushMessage({
+    role: 'dj',
+    text: mode === 'ahorro'
+      ? ['Modo SOLO DESCARGADAS activado.', 'No busco música nueva, no cargo portadas y solo uso tus playlists marcadas como descargadas, en la app de Spotify de tu teléfono.']
+      : ['Modo BUSCADOR activado.', 'Ya puedo buscar y descubrir música nueva para ti.'],
+  });
+}
+
+async function runCommand(command) {
+  const { player: p } = getState();
+  switch (command) {
+    case 'next': return player.command('next');
+    case 'previous': return player.command('previous');
+    case 'pause': return player.command('pause');
+    case 'resume': return player.command('resume');
+    case 'volumeUp': return player.command('volume', Math.min(1, (p.volume ?? 0.6) + 0.1));
+    case 'volumeDown': return player.command('volume', Math.max(0, (p.volume ?? 0.6) - 0.1));
+    case 'modeAhorro': return null; // el cambio ya se hizo y se anunció
+    case 'modeBuscador': return null;
+    case 'help': pushMessage({ role: 'dj', text: HELP }); return null;
+    case 'profile': pushMessage(profileMessage(getState().profile)); return null;
+    case 'refreshProfile':
+      pushMessage({ role: 'dj', text: 'Releo tu biblioteca completa. Tarda un poco; arriba te digo cómo voy.' });
+      await refreshProfile({ force: true });
+      pushMessage(profileMessage(getState().profile));
+      return null;
+    case 'favorites':
+      session = mergeIntent(null, { ...emptyIntent(), novedad: 0, preferencia: 'conocida', reconocido: ['tus favoritas'] });
+      sessionTracks.clear();
+      return replan();
+    case 'downloads':
+    case 'settings':
+      emit('ui:open-settings', { section: command === 'downloads' ? 'descargas' : 'pesos' });
+      return null;
+    case 'nowPlaying':
+      pushMessage({ role: 'dj', text: p.playing ? `Suena «${p.playing.title}» de ${p.playing.artist}.` : 'Ahorita no suena nada.' });
+      return null;
+    case 'like': return feedback(1);
+    case 'dislike': return feedback(-1);
+    case 'savePlaylist': return saveSessionAsPlaylist();
+    default: return null;
+  }
+}
+
+async function feedback(value) {
+  const track = getState().player.playing;
+  if (!track) {
+    pushMessage({ role: 'dj', text: 'Ahorita no suena nada que pueda valorar.' });
+    return null;
+  }
+  await recordFeedback(track.id, track.artistIds ?? [], value);
+  if (value > 0) {
+    try {
+      await ep.saveToLibrary([track.uri]);
+      pushMessage({ role: 'dj', text: `Anotado: te gusta «${track.title}». También la guardé en tu biblioteca.` });
+    } catch {
+      pushMessage({ role: 'dj', text: `Anotado: te gusta «${track.title}». (Spotify no me dejó guardarla en tu biblioteca.)` });
+    }
+  } else {
+    await player.command('next');
+    pushMessage({ role: 'dj', text: `La quito. Anoté que «${track.title}» no te late; pesará menos en lo que elija.` });
+  }
+  return null;
+}
+
+async function saveSessionAsPlaylist() {
+  const tracks = [...(getState().player.playing ? [getState().player.playing] : []), ...plannedTracks()];
+  const uris = [...new Set(tracks.map((t) => t.uri).filter(Boolean))];
+  if (!uris.length) {
+    pushMessage({ role: 'dj', text: 'Todavía no hay sesión que guardar. Pídeme música primero.' });
+    return null;
+  }
+  const date = new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+  try {
+    const playlist = await ep.createPlaylist(`Personal DJ · ${date}`, 'Sesión armada por Personal DJ');
+    await ep.addItemsToPlaylist(playlist.id, uris);
+    pushMessage({ role: 'dj', text: [`Guardé ${uris.length} canciones en la playlist «Personal DJ · ${date}».`, 'Si la descargas en la app de Spotify, podrás usarla en el modo SOLO DESCARGADAS.'] });
+  } catch (error) {
+    pushMessage({
+      role: 'dj',
+      kind: 'error',
+      text: error.code === ErrorCode.FORBIDDEN
+        ? 'Spotify no deja a esta app crear playlists (pasa con algunas apps en Development Mode).'
+        : userMessage(error),
+    });
+  }
+  return null;
+}
+
+/** Para pruebas. */
+export function _session() { return session; }
+export function _resetSession() { session = null; sessionTracks.clear(); settings.set('lastSession', null); }

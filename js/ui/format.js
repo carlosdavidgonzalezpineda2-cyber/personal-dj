@@ -1,5 +1,7 @@
 // Utilidades de presentación.
 
+import { getState } from '../core/store.js';
+
 export function formatTime(ms) {
   if (!Number.isFinite(ms) || ms < 0) return '0:00';
   const total = Math.floor(ms / 1000);
@@ -26,8 +28,9 @@ export function el(tag, className, text) {
 }
 
 // Imagen de portada o, si no hay URL, un bloque con degradado generado.
+// En modo SOLO DESCARGADAS no se descargan portadas: se usa el degradado generado.
 export function coverElement(track, className = 'cover') {
-  if (track?.cover) {
+  if (track?.cover && getState().mode !== 'ahorro') {
     const img = el('img', className);
     img.src = track.cover;
     img.alt = '';

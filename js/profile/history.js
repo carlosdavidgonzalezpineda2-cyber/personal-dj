@@ -75,3 +75,15 @@ export function initHistoryRecorder() {
     emit('history:changed');
   });
 }
+
+/** Canciones sonadas hace poco, para no repetirlas. */
+export function recentTrackSets(entries, now = Date.now()) {
+  const played2h = new Set();
+  const played24h = new Set();
+  for (const e of entries) {
+    if (e.kind !== 'play') continue;
+    if (now - e.at < 2 * 3_600_000) played2h.add(e.trackId);
+    if (now - e.at < 24 * 3_600_000) played24h.add(e.trackId);
+  }
+  return { played2h, played24h };
+}

@@ -39,7 +39,7 @@ async function topUp() {
 }
 
 /** Empieza una sesión nueva: suena la primera y se encolan las siguientes. */
-export function startSession(tracks) {
+export function startSession(tracks, { deviceId } = {}) {
   return serial(async () => {
     const playable = tracks.filter((t) => t?.uri);
     if (!playable.length) return false;
@@ -47,7 +47,7 @@ export function startSession(tracks) {
     queued = [];
     selected = rest;
     publish();
-    const ok = await player.playUris([first.uri]);
+    const ok = await player.playUris([first.uri], { deviceId });
     if (ok === null) return false;
     await topUp();
     return true;

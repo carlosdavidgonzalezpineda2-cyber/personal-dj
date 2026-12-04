@@ -7,16 +7,13 @@ import { artistCreditsForIsrc, findArtistByName, artistGenres } from '../service
 import { similarArtists } from '../services/listenbrainz.js';
 import { ErrorCode } from '../core/errors.js';
 import { createLogger } from '../core/logger.js';
+import { simplifyName } from '../core/text.js';
 
 const log = createLogger('enricher');
 const RECHECK_MS = 30 * 86_400_000;
 const STOP_CODES = new Set([ErrorCode.MODE_BLOCKED, ErrorCode.BUDGET_EXCEEDED, ErrorCode.NETWORK]);
 
-export const simplifyName = (name) => String(name ?? '')
-  .toLowerCase()
-  .normalize('NFD').replace(/[̀-ͯ]/g, '')
-  .replace(/^the\s+/, '')
-  .replace(/[^a-z0-9]+/g, '');
+export { simplifyName };
 
 /** Busca el MBID: primero por ISRC de una de sus canciones, luego por nombre. */
 export async function findMbid(artistId, raw) {

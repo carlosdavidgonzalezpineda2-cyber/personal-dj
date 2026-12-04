@@ -1,0 +1,112 @@
+import { test, assert, assertEqual } from './runner.js';
+import { rangeFit, scoreCandidate, isExcluded } from '../js/engine/scorer.js';
+import { selectDiverse } from '../js/engine/diversity.js';
+import { sequence, transitionCost } from '../js/engine/sequencer.js';
+import { libraryCandidates } from '../js/engine/candidates.js';
+import { emptyIntent } from '../js/nlu/intent-schema.js';
+import { config } from '../js/config.js';
+import { downloadedTrackIds, setPlaylistDownloaded, setSavedDownloaded, preferredDevice } from '../js/modes/mode-manager.js';
+import { settings } from '../js/storage/settings.js';
+import { setState } from '../js/core/store.js';
+
+const F = (energy, valence = 0.5, tempo = 110) => ({ energy, valence, danceability: 0.5, acousticness: 0.3, tempo, source: 'medido' });
+const C = (id, artist, families, features, extra = {}) => ({
+  id, uri: `spotify:track:${id}`, title: id, artist, artistIds: [artist], albumId: `al-${artist}`,
+  families: families.map((f) => ({ family: f, weight: 1 })), features, ...extra,
+});
+const ctx = (session, extra = {}) => ({
+  session,
+  profile: { affinity: { artists: { A: 1, B: 0.5 }, families: { indie: 0.6, pop: 0.4 } }, features: { energy: { mean: 0.5 } } },
+  weights: config.defaultWeights,
+  noveltyTarget: 0.3,
+  knownTracks: new Set(['k1']),
+  knownArtists: new Set(['A', 'B']),
+  playedSession: new Set(),
+  played2h: new Set(),
+  played24h: new Set(),
+  echoArtistId: null,
+  ...extra,
+});
+
+test('Motor: rangeFit es 1 dentro del rango y baja fuera', () => {
+  assertEqual(rangeFit(0.3, { max: 0.45 }), 1);
+  assert(rangeFit(0.6, { max: 0.45 }) < 0.6, 'fuera del rango');
+  assertEqual(rangeFit(0.9, { max: 0.45 }), 0);
+});
+
+test('Motor: «tranquilo» puntúa más a la canción tranquila', () => {
+  const s = { ...emptyIntent(), energia: { max: 0.45 } };
+  const calm = scoreCandidate(C('x', 'A', ['indie'], F(0.3)), ctx(s));
+  const loud = scoreCandidate(C('y', 'A', ['indie'], F(0.9)), ctx(s));
+  assert(calm.total > loud.total, `${calm.total} vs ${loud.total}`);
+});
+
+test('Motor: la exclusión descarta reggaetón aunque sea de un artista favorito', () => {
+  const s = { ...emptyIntent(), generosExcluidos: [{ family: 'urbano', query: 'reggaeton' }] };
+  const c = C('r', 'A', ['urbano'], F(0.8));
+  assert(isExcluded(c, s, c.families), 'debe excluirse');
+  const ok = C('i', 'A', ['indie'], F(0.5));
+  assert(!isExcluded(ok, s, ok.families), 'indie no se excluye');
+});
+
+test('Motor: lo sonado en esta sesión se castiga', () => {
+  const s = emptyIntent();
+  const fresh = scoreCandidate(C('a1', 'A', ['indie'], F(0.5)), ctx(s));
+  const played = scoreCandidate(C('a1', 'A', ['indie'], F(0.5)), ctx(s, { playedSession: new Set(['a1']) }));
+  assert(fresh.total - played.total >= config.defaultWeights.repeticion * 0.99, 'castigo completo');
+});
+
+test('Motor: con ganas de descubrir, gana el artista nuevo', () => {
+  const s = { ...emptyIntent(), novedad: 0.9 };
+  const known = scoreCandidate(C('k1', 'A', ['indie'], F(0.5)), ctx(s, { noveltyTarget: 0.9 }));
+  const fresh = scoreCandidate(C('n1', 'Z', ['indie'], F(0.5), { origin: 'similar', refSimilarity: 0.9 }), ctx(s, { noveltyTarget: 0.9 }));
+  assert(fresh.parts.novedad > known.parts.novedad, 'novedad');
+});
+
+test('Diversidad: como mucho 2 canciones por artista', () => {
+  const pool = [];
+  for (let i = 0; i < 6; i += 1) pool.push({ ...C(`a${i}`, 'A', ['indie'], F(0.5)), score: { total: 3 - i * 0.01 } });
+  for (let i = 0; i < 4; i += 1) pool.push({ ...C(`b${i}`, `B${i}`, ['pop'], F(0.5)), score: { total: 2 } });
+  const chosen = selectDiverse(pool, 6);
+  assertEqual(chosen.filter((c) => c.artistIds[0] === 'A').length, 2);
+  assertEqual(chosen.length, 6);
+});
+
+test('Transiciones: el orden evita saltos bruscos de energía', () => {
+  const tracks = [F(0.2), F(0.9), F(0.4), F(0.7), F(0.3), F(0.8)].map((f, i) => ({ ...C(`t${i}`, `X${i}`, ['indie'], f), score: { total: 1 }, noveltyValue: 0 }));
+  const { ordered, maxJump } = sequence(tracks);
+  const naiveMax = Math.max(...tracks.slice(1).map((t, i) => transitionCost(tracks[i], t)));
+  assert(maxJump < naiveMax, `salto máximo ${maxJump} vs sin ordenar ${naiveMax}`);
+  assertEqual(ordered.length, tracks.length);
+});
+
+test('Biblioteca: explica de dónde sale cada canción', () => {
+  const raw = {
+    tracks: { a: { id: 'a', uri: 'u:a' }, b: { id: 'b', uri: 'u:b' } },
+    top: { short_term: { tracks: ['a'] } },
+    saved: [{ id: 'b' }],
+    playlists: [],
+  };
+  const list = libraryCandidates(raw, { occasional: [{ id: 'b' }] });
+  assertEqual(list.find((c) => c.id === 'a').reason, 'De lo que más escuchas este mes');
+  assertEqual(list.find((c) => c.id === 'b').reason, 'Guardada que casi no pones');
+});
+
+test('Modo ahorro: solo canciones de lo que marcaste como descargado', () => {
+  settings.clear();
+  const raw = { playlists: [{ id: 'p1', trackIds: ['x', 'y'] }, { id: 'p2', trackIds: ['z'] }], saved: [{ id: 's' }] };
+  assertEqual(downloadedTrackIds(raw), null, 'sin marcar nada');
+  setPlaylistDownloaded('p1', true);
+  assertEqual([...downloadedTrackIds(raw)].sort().join(','), 'x,y');
+  setSavedDownloaded(true);
+  assertEqual([...downloadedTrackIds(raw)].sort().join(','), 's,x,y');
+  settings.clear();
+});
+
+test('Modo ahorro: prefiere la app de Spotify del teléfono', () => {
+  setState('mode', 'ahorro');
+  const d = preferredDevice([{ id: 'web', isThisApp: true, type: 'Computer' }, { id: 'tel', isThisApp: false, type: 'Smartphone' }]);
+  assertEqual(d.id, 'tel');
+  setState('mode', 'buscador');
+  assertEqual(preferredDevice([{ id: 'tel', type: 'Smartphone' }]), null);
+});

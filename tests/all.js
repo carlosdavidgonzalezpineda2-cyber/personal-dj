@@ -9,6 +9,8 @@ import './api.test.js';
 import './services.test.js';
 import './player.test.js';
 import './profile.test.js';
+import './nlu.test.js';
+import './engine.test.js';
 
 useDatabase('personal-dj-pruebas');
 await run();

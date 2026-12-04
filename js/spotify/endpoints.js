@@ -5,8 +5,8 @@
 // audio-features, audio-analysis, artists/{id}/top-tracks, lecturas en lote
 // (/tracks?ids=, /artists?ids=, /albums?ids=), browse, playlists de otros usuarios.
 //
-// Pendientes de verificar antes de usarlos (fase 10): POST /me/playlists y
-// POST /playlists/{id}/items, para guardar una sesión como playlist.
+// POST /me/playlists y POST /playlists/{id}/items existen desde feb 2026, pero hay
+// reportes de 403 en Development Mode: quien los use debe manejar ese error.
 
 import { api } from './api-client.js';
 import { TTL } from '../storage/cache.js';
@@ -97,6 +97,17 @@ export const transferPlayback = (deviceId, { play: startPlaying = false } = {}) 
 // ---------- Biblioteca (escritura) ----------
 /** «Me gusta»: guarda canciones en tu biblioteca. Acepta URIs (spotify:track:…). */
 export const saveToLibrary = (uris) => api.put('/me/library', { uris }, { category: 'library' });
+
+/** Crea una playlist privada vacía. Puede responder 403 en Development Mode. */
+export const createPlaylist = (name, description = '') =>
+  api.post('/me/playlists', { name, description, public: false }, { category: 'library' }).then((r) => r.data);
+
+/** Añade canciones (hasta 100 por llamada) a una playlist tuya. */
+export async function addItemsToPlaylist(playlistId, uris) {
+  for (let i = 0; i < uris.length; i += 100) {
+    await api.post(`/playlists/${encodeURIComponent(playlistId)}/items`, { uris: uris.slice(i, i + 100) }, { category: 'library' });
+  }
+}
 
 // ---------- Paginación ----------
 /**

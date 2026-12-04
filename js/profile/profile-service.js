@@ -139,3 +139,17 @@ function enrichInBackground(raw, enrichment, snapshot) {
 export async function resetProfile() {
   publish({ status: 'empty', snapshot: null, progress: null });
 }
+
+/** Datos completos para el motor: biblioteca, enriquecimiento y retrato. */
+export async function loadProfileData() {
+  return {
+    raw: await load('raw', null),
+    enrichment: await load('enrichment', emptyEnrichment()),
+    snapshot: getState().profile.snapshot ?? await load('snapshot', null),
+  };
+}
+
+/** Guarda rasgos nuevos que el motor obtuvo para canciones descubiertas. */
+export async function saveEnrichment(enrichment) {
+  await save('enrichment', enrichment);
+}
