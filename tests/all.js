@@ -7,6 +7,7 @@ import './logger.test.js';
 import './auth.test.js';
 import './api.test.js';
 import './services.test.js';
+import './player.test.js';
 
 useDatabase('personal-dj-pruebas');
 await run();

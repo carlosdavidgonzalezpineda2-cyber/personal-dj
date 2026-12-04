@@ -6,6 +6,8 @@ import { subscribe, getState } from '../core/store.js';
 import { emit } from '../core/event-bus.js';
 import { formatTime, generatedCover, el } from './format.js';
 import { trackRow } from './message-renderer.js';
+import { listDevices, transferTo } from '../player/player-adapter.js';
+import { showToast } from './toast.js';
 
 export function initPlayerBar() {
   const $ = (id) => document.getElementById(id);
@@ -22,6 +24,7 @@ export function initPlayerBar() {
   const progressFill = $('deck-progress-fill');
   const lineFill = $('deck-line-fill');
   const device = $('deck-device');
+  const deviceList = $('device-list');
   const volume = $('deck-volume');
   const upnext = $('upnext-list');
   const upnextEmpty = $('upnext-empty');
@@ -51,12 +54,56 @@ export function initPlayerBar() {
   }));
   volume.addEventListener('change', () => emit('player:command', { type: 'volume', value: Number(volume.value) / 100 }));
 
+  // Tocar la barra de progreso salta a ese punto de la canción.
+  progress.addEventListener('click', (event) => {
+    const { player } = getState();
+    if (!player.playing || !player.durationMs || progress.getAttribute('aria-disabled') === 'true') return;
+    const rect = progress.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    emit('player:command', { type: 'seek', value: ratio * player.durationMs });
+  });
+
+  // Selector de dispositivo: este navegador, la app de tu teléfono, etc.
+  const closeDevices = () => { deviceList.hidden = true; device.setAttribute('aria-expanded', 'false'); };
+  device.addEventListener('click', async () => {
+    if (!deviceList.hidden) { closeDevices(); return; }
+    if (getState().demo) { showToast('Demostración: aquí verás tus dispositivos de Spotify.'); return; }
+    device.setAttribute('aria-expanded', 'true');
+    deviceList.hidden = false;
+    deviceList.replaceChildren(el('li', 'device-list__empty', 'Buscando dispositivos…'));
+    let devices = [];
+    try { devices = await listDevices(); } catch { /* se muestra vacío */ }
+    const currentId = getState().player.device?.id;
+    deviceList.replaceChildren();
+    if (!devices.length) {
+      deviceList.append(el('li', 'device-list__empty', 'No hay dispositivos. Abre la app de Spotify en tu teléfono o computadora.'));
+      return;
+    }
+    for (const d of devices) {
+      const li = el('li');
+      const button = el('button', null, d.isThisApp ? 'Este navegador (Personal DJ)' : `${d.name} · ${d.type}`);
+      button.type = 'button';
+      button.setAttribute('aria-current', String(d.id === currentId));
+      button.addEventListener('click', async () => {
+        closeDevices();
+        if (d.id !== currentId) {
+          showToast(`Pasando la música a ${d.isThisApp ? 'este navegador' : d.name}…`);
+          await transferTo(d.id);
+        }
+      });
+      li.append(button);
+      deviceList.append(li);
+    }
+  });
+
   subscribe('player', (player, all) => {
     const controllable = player.connection === 'ready' || all.demo;
     const track = player.playing;
 
     for (const button of [prev, play, next]) button.disabled = !controllable;
-    volume.disabled = !controllable;
+    volume.disabled = !controllable || player.device?.supportsVolume === false;
+    device.disabled = !(all.demo || player.connection === 'ready');
+    progress.setAttribute('aria-disabled', String(!controllable || !track));
     volume.value = String(Math.round((player.volume ?? 0) * 100));
 
     const isPlaying = Boolean(track) && !player.paused;
@@ -100,8 +147,8 @@ export function initPlayerBar() {
     duration.textContent = formatTime(player.durationMs);
 
     device.textContent = player.device
-      ? `Dispositivo: ${player.device.name}${player.device.isThisApp ? ' (este navegador)' : ''}`
-      : 'Sin dispositivo de Spotify';
+      ? `Dispositivo: ${player.device.isThisApp ? 'este navegador' : player.device.name}`
+      : (player.connection === 'ready' ? 'Elegir dispositivo' : 'Sin dispositivo de Spotify');
   });
 
   subscribe('queue', (queue) => {
@@ -109,7 +156,10 @@ export function initPlayerBar() {
       ...queue.queued.map((t) => ({ ...t, status: 'queued' })),
       ...queue.selected.map((t) => ({ ...t, status: 'selected' })),
     ];
-    upnext.replaceChildren(...items.map(trackRow));
+    const VISIBLE = 6;
+    const rows = items.slice(0, VISIBLE).map(trackRow);
+    if (items.length > VISIBLE) rows.push(el('li', 'upnext__more', `y ${items.length - VISIBLE} más elegidas por el DJ`));
+    upnext.replaceChildren(...rows);
     upnextEmpty.hidden = items.length > 0;
   });
 }

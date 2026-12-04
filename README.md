@@ -4,7 +4,7 @@ Un DJ personal sobre Spotify con el que hablas como por WhatsApp. Es una PWA hec
 
 Publicada en https://carlosdavidgonzalezpineda2-cyber.github.io/personal-dj/
 
-## Estado: fases 0 a 4
+## Estado: fases 0 a 5
 
 | Qué | Estado |
 | --- | --- |
@@ -13,6 +13,7 @@ Publicada en https://carlosdavidgonzalezpineda2-cyber.github.io/personal-dj/
 | Fase 2: PWA instalable con interfaz disponible sin conexión | Lista y probada en Android |
 | Fase 3: sesión PKCE (renovación segura entre pestañas, permisos faltantes, Premium) | Lista |
 | Fase 4: cliente de Spotify con caché, cuota y modo ahorro; MusicBrainz, ListenBrainz y ReccoBeats | Lista |
+| Fase 5: reproductor (navegador o app de Spotify), cola propia del DJ, selector de dispositivo | Lista; falta probarla con tu cuenta |
 | Intérprete, motor, reproductor, modos | Fases 5 a 9. La interfaz dice que aún no están; no los finge |
 
 ## Requisitos
@@ -89,6 +90,7 @@ personal-dj/
 │   ├── auth/                      pkce, auth, token-store, callback-page
 │   ├── spotify/                   api-client (caché, cuota, reintentos), endpoints, quota
 │   ├── services/                  musicbrainz, listenbrainz, reccobeats
+│   ├── player/                    sdk-player, player-adapter (SDK + Connect), queue-manager, track
 │   ├── net/                       http con reintentos, limitador de ritmo
 │   ├── storage/                   db (IndexedDB), cache (con caducidad)
 │   ├── diagnostico/               checks, sdk-check, main (fase 0)
@@ -134,10 +136,27 @@ python tools/build-sw.py --check  # comprueba que esté al día
   - ListenBrainz para artistas parecidos.
   - ReccoBeats para energía, ánimo y tempo cuando conoce la canción.
 
+## 8. El reproductor (fase 5)
+
+**Dos formas de sonar:**
+- **Este navegador:** el Web Playback SDK crea el dispositivo «Personal DJ». Spotify avisa al instante de cada cambio, y los botones no gastan llamadas a la API.
+- **La app de Spotify (u otro dispositivo):** el DJ la controla a distancia por la Web API y pregunta el estado cada 5 s si suena, cada 15 s en pausa y cada 30 s con la pantalla oculta.
+
+En **Dispositivo** de la cabina eliges dónde suena. Si no hay ninguno activo, el DJ usa este navegador.
+
+**Qué ves en la cabina:**
+- **Sonando:** la canción que Spotify confirma. El disco gira y el botón muestra pausa solo cuando Spotify lo reporta, no cuando pulsas.
+- **En cola de Spotify:** solo 2 canciones por delante, para poder cambiar el rumbo sin dejar canciones sobrantes en tu cola.
+- **Elegida por el DJ:** las siguientes, que todavía puede cambiar.
+
+**Para probarlo ahora:** escribe «pon mis favoritas». Es la única orden hasta la fase 7.
+
+En móvil, el primer sonido debe empezar con un toque (regla de los navegadores). Si el navegador lo bloquea, el DJ te pide pulsar ▶. Con el SDK sonando, la pantalla de bloqueo muestra título, artista y los controles (Media Session).
+
 ## Comprobaciones antes de publicar
 
 1. `python tools/build-sw.py`
-2. http://127.0.0.1:8888/tests/test.html : deben pasar todas (36 de 36 en la fase 4). Las pruebas usan una base de datos aparte y no tocan tu sesión.
+2. http://127.0.0.1:8888/tests/test.html : deben pasar todas (44 de 44 en la fase 5). Las pruebas usan una base de datos aparte y no tocan tu sesión.
 
 ## Seguridad
 

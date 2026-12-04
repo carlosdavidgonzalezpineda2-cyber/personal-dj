@@ -98,7 +98,10 @@
           <input class="range" id="deck-volume" type="range" min="0" max="100" value="60" disabled>
         </div>
 
-        <p class="deck__device" id="deck-device">Sin dispositivo de Spotify</p>
+        <div class="deck__device">
+          <button class="device-button" id="deck-device" type="button" aria-expanded="false" aria-controls="device-list" disabled>Sin dispositivo de Spotify</button>
+          <ul class="device-list" id="device-list" hidden></ul>
+        </div>
 
         <section class="upnext" aria-labelledby="upnext-title">
           <h2 class="upnext__title" id="upnext-title">A continuación</h2>

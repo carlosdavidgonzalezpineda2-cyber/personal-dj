@@ -10,7 +10,7 @@
 // archivos: cualquier cambio produce una versión nueva y el navegador la detecta.
 
 // <build:start>
-const VERSION = '7508dc9535';
+const VERSION = '709e474b0a';
 const ASSETS = [
   "./",
   "./index.html",
@@ -37,6 +37,10 @@ const ASSETS = [
   "./js/main.js",
   "./js/net/http.js",
   "./js/net/rate-limiter.js",
+  "./js/player/player-adapter.js",
+  "./js/player/queue-manager.js",
+  "./js/player/sdk-player.js",
+  "./js/player/track.js",
   "./js/pwa/install-prompt.js",
   "./js/pwa/network-status.js",
   "./js/pwa/register-sw.js",
