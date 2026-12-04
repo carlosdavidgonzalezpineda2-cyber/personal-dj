@@ -19,8 +19,12 @@ export function initStatusIndicator() {
   const render = () => {
     const { auth, network, dj, demo } = getState();
 
+    const { profile } = getState();
     if (network === 'offline') {
       djStatus.textContent = 'Sin conexión a internet';
+    } else if (dj.status === 'idle' && profile.progress && (profile.status === 'syncing' || profile.status === 'enriching')) {
+      const { label, done, total } = profile.progress;
+      djStatus.textContent = total ? `${label} (${done}/${total})` : label;
     } else {
       djStatus.textContent = DJ_TEXT[dj.status] ?? DJ_TEXT.idle;
     }
@@ -46,4 +50,5 @@ export function initStatusIndicator() {
   subscribe('auth', render);
   subscribe('network', render);
   subscribe('dj', render);
+  subscribe('profile', render);
 }

@@ -1,7 +1,7 @@
 import { test, assert, assertEqual } from './runner.js';
 import { mockFetch, resetState } from './helpers.js';
 import { audioFeatures } from '../js/services/reccobeats.js';
-import { artistGenres, artistIdsForIsrc } from '../js/services/musicbrainz.js';
+import { artistGenres, artistCreditsForIsrc } from '../js/services/musicbrainz.js';
 import { similarArtists } from '../js/services/listenbrainz.js';
 import { createRateLimiter } from '../js/net/rate-limiter.js';
 import { setState } from '../js/core/store.js';
@@ -34,11 +34,11 @@ test('MusicBrainz: reintenta ante 503 y ordena géneros por votos', async () => 
 test('MusicBrainz: un fallo pasajero no se guarda en caché', async () => {
   await resetState();
   mockFetch(() => ({ status: 503 }));
-  const ids = await artistIdsForIsrc('XX0000000001');
+  const ids = await artistCreditsForIsrc('XX0000000001');
   assertEqual(ids.length, 0);
-  const calls = mockFetch(() => ({ body: { recordings: [{ 'artist-credit': [{ artist: { id: 'mb-a' } }] }] } }));
-  const again = await artistIdsForIsrc('XX0000000001');
-  assertEqual(again[0], 'mb-a');
+  const calls = mockFetch(() => ({ body: { recordings: [{ 'artist-credit': [{ artist: { id: 'mb-a', name: 'A' } }] }] } }));
+  const again = await artistCreditsForIsrc('XX0000000001');
+  assertEqual(again[0].id, 'mb-a');
   assertEqual(calls.length, 1);
 });
 

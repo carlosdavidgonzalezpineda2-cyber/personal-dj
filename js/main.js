@@ -12,6 +12,9 @@ import { getMe, getTopTracks } from './spotify/endpoints.js';
 import { initPlayer, stopPlayer, command, activateFromGesture } from './player/player-adapter.js';
 import { startSession, clearSession } from './player/queue-manager.js';
 import { normalizeTrack } from './player/track.js';
+import { initProfile, refreshProfile, resetProfile } from './profile/profile-service.js';
+import { initHistoryRecorder } from './profile/history.js';
+import { profileMessage } from './ui/profile-summary.js';
 import { quota } from './spotify/quota.js';
 import { cache } from './storage/cache.js';
 import { initChatView, pushMessage } from './ui/chat-view.js';
@@ -125,6 +128,7 @@ document.getElementById('disconnect-btn').addEventListener('click', async () => 
   await logout();
   stopPlayer();
   clearSession();
+  resetProfile();
   setState('auth', { status: 'signed-out', user: null });
   showToast('Spotify desconectado. Se borraron los datos de música guardados.');
 });
@@ -140,6 +144,10 @@ on('auth:changed', ({ signedIn, reason }) => {
 
 await quota.init();
 cache.prune(); // limpia en segundo plano lo caducado
+if (!isDemo) {
+  initHistoryRecorder();
+  await initProfile(); // muestra el perfil guardado sin esperar a la red
+}
 
 if (!isDemo) {
   if (!window.isSecureContext) {
@@ -151,6 +159,7 @@ if (!isDemo) {
   } else if (await restoreSession()) {
     await loadUser();
     initPlayer(); // en segundo plano: crea «Personal DJ» y lee qué está sonando
+    refreshProfile(); // en segundo plano: lee tu biblioteca y calcula el perfil
   }
 
   const signedIn = getState().auth.status === 'signed-in';
@@ -159,16 +168,18 @@ if (!isDemo) {
     text: [
       'Hola. Soy tu DJ. Dime qué quieres escuchar como si me escribieras por WhatsApp.',
       signedIn
-        ? 'Por ahora sé poner tus favoritas; pronto entenderé cualquier pedido.'
+        ? 'Por ahora sé poner tus favoritas y contarte qué sé de tus gustos; pronto entenderé cualquier pedido.'
         : 'Primero conecta tu cuenta de Spotify con el botón de arriba.',
     ],
-    chips: signedIn ? ['Pon mis favoritas'] : ['Pon mis favoritas', 'Algo tranqui', 'Parecido a Frank Ocean'],
+    chips: signedIn ? ['Pon mis favoritas', '¿Qué sabes de mí?'] : ['Pon mis favoritas', 'Algo tranqui', 'Parecido a Frank Ocean'],
   });
 }
 
 // ---------- Conversación ----------
 // Hasta la fase 7 el DJ solo entiende una orden: poner tus favoritas (sirve para probar el reproductor).
 const FAVORITES = /\b(favorit[ao]s?|mis canciones|lo que m[aá]s escucho|mi top)\b/i;
+const PROFILE = /(qu[eé] sabes de m[ií]|mi perfil|mis gustos|qu[eé] (m[uú]sica )?escucho|con[oó]ceme)/i;
+const PROFILE_REFRESH = /actualiza(r)? (mi )?perfil/i;
 
 function shuffle(list) {
   const copy = [...list];
@@ -219,14 +230,24 @@ on('chat:submit', async ({ text }) => {
     pushMessage({ role: 'dj', text: 'Primero conecta tu cuenta de Spotify con el botón de arriba.' });
     return;
   }
+  if (PROFILE_REFRESH.test(text)) {
+    pushMessage({ role: 'dj', text: 'Releo tu biblioteca completa. Tarda un poco; te aviso arriba cómo voy.' });
+    await refreshProfile({ force: true });
+    pushMessage(profileMessage(getState().profile));
+    return;
+  }
+  if (PROFILE.test(text)) {
+    pushMessage(profileMessage(getState().profile));
+    return;
+  }
   if (FAVORITES.test(text)) {
     await playFavorites();
     return;
   }
   pushMessage({
     role: 'dj',
-    text: 'Todavía no sé interpretar pedidos libres: eso llega en la fase 7. Por ahora puedo poner tus favoritas.',
-    chips: ['Pon mis favoritas'],
+    text: 'Todavía no sé interpretar pedidos libres: eso llega en la fase 7. Por ahora puedo poner tus favoritas o contarte qué sé de tus gustos.',
+    chips: ['Pon mis favoritas', '¿Qué sabes de mí?'],
   });
 });
 

@@ -36,13 +36,15 @@ async function cached(key, ttl, loader) {
   return value;
 }
 
-/** @returns {Promise<string[]>} MBIDs de los artistas acreditados en la grabación. */
-export function artistIdsForIsrc(isrc) {
+/** @returns {Promise<{id:string, name:string}[]>} artistas acreditados en la grabación con ese ISRC. */
+export function artistCreditsForIsrc(isrc) {
   return cached(`mb:isrc:${isrc}`, LONG, async () => {
     const res = await request(`/isrc/${encodeURIComponent(isrc)}?inc=artist-credits`);
     if (!res.ok) return res.status === 404 ? [] : undefined;
     const credits = res.data?.recordings?.[0]?.['artist-credit'] ?? [];
-    return credits.map((credit) => credit?.artist?.id).filter(Boolean);
+    return credits
+      .map((credit) => ({ id: credit?.artist?.id, name: credit?.artist?.name ?? credit?.name ?? '' }))
+      .filter((c) => c.id);
   }).then((value) => value ?? []);
 }
 

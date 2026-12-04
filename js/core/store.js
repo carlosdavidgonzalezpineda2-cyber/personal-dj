@@ -19,6 +19,7 @@ const state = {
     selected: [],   // elegidas por el DJ, aún no enviadas a Spotify
     queued: [],     // ya entregadas a la cola real de Spotify
   },
+  profile: { status: 'empty', progress: null, snapshot: null },
   messages: [],
   demo: false,
 };

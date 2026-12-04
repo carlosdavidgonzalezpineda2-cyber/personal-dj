@@ -4,7 +4,7 @@ Un DJ personal sobre Spotify con el que hablas como por WhatsApp. Es una PWA hec
 
 Publicada en https://carlosdavidgonzalezpineda2-cyber.github.io/personal-dj/
 
-## Estado: fases 0 a 5
+## Estado: fases 0 a 6
 
 | Qué | Estado |
 | --- | --- |
@@ -13,7 +13,8 @@ Publicada en https://carlosdavidgonzalezpineda2-cyber.github.io/personal-dj/
 | Fase 2: PWA instalable con interfaz disponible sin conexión | Lista y probada en Android |
 | Fase 3: sesión PKCE (renovación segura entre pestañas, permisos faltantes, Premium) | Lista |
 | Fase 4: cliente de Spotify con caché, cuota y modo ahorro; MusicBrainz, ListenBrainz y ReccoBeats | Lista |
-| Fase 5: reproductor (navegador o app de Spotify), cola propia del DJ, selector de dispositivo | Lista; falta probarla con tu cuenta |
+| Fase 5: reproductor (navegador o app de Spotify), cola propia del DJ, selector de dispositivo | Probada en tu teléfono |
+| Fase 6: perfil musical (géneros, artistas, tendencias, rasgos, repetidas, olvidadas, diversidad) | Lista; falta probarla con tu biblioteca |
 | Intérprete, motor, reproductor, modos | Fases 5 a 9. La interfaz dice que aún no están; no los finge |
 
 ## Requisitos
@@ -91,6 +92,8 @@ personal-dj/
 │   ├── spotify/                   api-client (caché, cuota, reintentos), endpoints, quota
 │   ├── services/                  musicbrainz, listenbrainz, reccobeats
 │   ├── player/                    sdk-player, player-adapter (SDK + Connect), queue-manager, track
+│   ├── profile/                   profile-sync, profile-model, genre-enricher, artist-graph, history, profile-service
+│   ├── music/                     taxonomy (familias de géneros), features (estimación y proveedor)
 │   ├── net/                       http con reintentos, limitador de ritmo
 │   ├── storage/                   db (IndexedDB), cache (con caducidad)
 │   ├── diagnostico/               checks, sdk-check, main (fase 0)
@@ -153,10 +156,37 @@ En **Dispositivo** de la cabina eliges dónde suena. Si no hay ninguno activo, e
 
 En móvil, el primer sonido debe empezar con un toque (regla de los navegadores). Si el navegador lo bloquea, el DJ te pide pulsar ▶. Con el SDK sonando, la pantalla de bloqueo muestra título, artista y los controles (Media Session).
 
+## 9. El perfil musical (fase 6)
+
+Escribe **«¿Qué sabes de mí?»** para ver tu perfil, o **«Actualizar mi perfil»** para releer tu biblioteca completa.
+
+**De dónde salen los datos:**
+
+| Dato | Fuente | Cada cuánto |
+| --- | --- | --- |
+| Top de artistas y canciones (último mes, 6 meses, siempre) | Spotify | Cada 12 h |
+| Canciones guardadas y tus playlists (hasta 25, 200 canciones cada una) | Spotify | Cada 12 h; lo último guardado, cada sesión |
+| Escuchas recientes | Spotify (últimas 50) + historial propio de la app | Cada sesión |
+| Saltadas (menos de 30 s escuchadas) | Historial propio | Al momento |
+| Géneros de cada artista | MusicBrainz, en segundo plano | Una vez; se revisa al mes |
+| Artistas parecidos | ListenBrainz, para tus 6 artistas principales | Una vez cada 2 semanas |
+| Energía, ánimo, tempo | ReccoBeats si conoce la canción; si no, estimado por género | Una vez |
+
+**Qué calcula** (`js/profile/profile-model.js`, sin red, así que se recalcula al instante):
+1. Géneros predominantes (≥ 8 %) y secundarios (2–8 %), agrupados en 19 familias propias.
+2. Artistas recurrentes, ponderados por top, guardadas, playlists, escuchas recientes, saltadas y valoraciones.
+3. Artistas que podrían gustarte: los parecidos a tus favoritos que todavía no escuchas.
+4. Rasgos preferidos (media y rango). Un dato medido pesa el doble que uno estimado.
+5. Tendencias: familias que suben o bajan comparando el último mes con siempre; artistas nuevos y olvidados.
+6. Canciones que repites (3 o más veces en 30 días) y guardadas que casi no pones.
+7. Diversidad y **cámara de eco**: un artista con ≥ 30 % de tus escuchas de la semana, o una familia con ≥ 60 %. Cuando la detecta, el motor (fase 8) sube el peso de la novedad.
+
+En modo SOLO DESCARGADAS no se hace la lectura completa (salvo que no haya perfil) ni se consultan MusicBrainz, ListenBrainz o ReccoBeats.
+
 ## Comprobaciones antes de publicar
 
 1. `python tools/build-sw.py`
-2. http://127.0.0.1:8888/tests/test.html : deben pasar todas (44 de 44 en la fase 5). Las pruebas usan una base de datos aparte y no tocan tu sesión.
+2. http://127.0.0.1:8888/tests/test.html : deben pasar todas (56 de 56 en la fase 6). Las pruebas usan una base de datos aparte y no tocan tu sesión.
 
 ## Seguridad
 

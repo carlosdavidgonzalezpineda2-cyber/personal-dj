@@ -57,4 +57,5 @@ export const db = {
   delete: (store, key) => run(store, 'readwrite', (s) => s.delete(key)),
   clear: (store) => run(store, 'readwrite', (s) => s.clear()),
   keys: (store) => run(store, 'readonly', (s) => s.getAllKeys()),
+  values: (store) => run(store, 'readonly', (s) => s.getAll()),
 };

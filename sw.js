@@ -10,7 +10,7 @@
 // archivos: cualquier cambio produce una versión nueva y el navegador la detecta.
 
 // <build:start>
-const VERSION = '709e474b0a';
+const VERSION = '60c6fad96b';
 const ASSETS = [
   "./",
   "./index.html",
@@ -35,12 +35,21 @@ const ASSETS = [
   "./js/diagnostico/main.js",
   "./js/diagnostico/sdk-check.js",
   "./js/main.js",
+  "./js/music/features/feature-provider.js",
+  "./js/music/features/heuristic-features.js",
+  "./js/music/taxonomy.js",
   "./js/net/http.js",
   "./js/net/rate-limiter.js",
   "./js/player/player-adapter.js",
   "./js/player/queue-manager.js",
   "./js/player/sdk-player.js",
   "./js/player/track.js",
+  "./js/profile/artist-graph.js",
+  "./js/profile/genre-enricher.js",
+  "./js/profile/history.js",
+  "./js/profile/profile-model.js",
+  "./js/profile/profile-service.js",
+  "./js/profile/profile-sync.js",
   "./js/pwa/install-prompt.js",
   "./js/pwa/network-status.js",
   "./js/pwa/register-sw.js",
@@ -58,6 +67,7 @@ const ASSETS = [
   "./js/ui/message-renderer.js",
   "./js/ui/mode-badge.js",
   "./js/ui/player-bar.js",
+  "./js/ui/profile-summary.js",
   "./js/ui/status-indicator.js",
   "./js/ui/toast.js",
   "./assets/fonts/bricolage-grotesque-latin-wght-normal.woff2",
