@@ -6,6 +6,12 @@ import { login, logout, restoreSession, grantedScopes } from '../auth/auth.js';
 import { userMessage } from '../core/errors.js';
 import { buildChecks } from './checks.js?v=3';
 import { checkPlaybackSdk } from './sdk-check.js?v=3';
+import { registerServiceWorker } from '../pwa/register-sw.js';
+import { on } from '../core/event-bus.js';
+
+// En el diagnóstico no hay sesión de música que cortar: una versión nueva se aplica sola.
+on('pwa:update-ready', ({ apply }) => apply());
+registerServiceWorker();
 
 const $ = (id) => document.getElementById(id);
 const els = {

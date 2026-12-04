@@ -1,11 +1,14 @@
 // Convierte un mensaje del estado en un elemento de la conversación.
 // Forma de un mensaje:
 // { id, role: 'dj' | 'user', kind?: 'text' | 'error', text: string | string[],
-//   note?: string, tracks?: Track[], chips?: string[] }
+//   note?: string, tracks?: Track[], chips?: string[],
+//   actions?: { label: string, event: string, primary?: boolean }[] }
+// Los chips envían su texto al DJ; las acciones emiten un evento (p. ej. instalar la app).
 // Track: { id, title, artist, why?, cover?, status?: 'playing' | 'queued' | 'selected' }
 // Todo el texto se inserta con textContent: nunca HTML venido de datos.
 
 import { el, coverElement } from './format.js';
+import { emit } from '../core/event-bus.js';
 
 export const STATUS_LABEL = {
   playing: 'Sonando',
@@ -52,6 +55,20 @@ export function renderMessage(message, { onChip } = {}) {
       chips.append(button);
     }
     li.append(chips);
+  }
+
+  if (message.actions?.length) {
+    const actions = el('div', 'chips');
+    for (const action of message.actions) {
+      const button = el('button', `button button--small${action.primary ? ' button--primary' : ''}`, action.label);
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        actions.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        emit(action.event, { messageId: message.id });
+      });
+      actions.append(button);
+    }
+    li.append(actions);
   }
 
   if (message.note) li.append(el('p', 'msg__note', message.note));

@@ -14,6 +14,9 @@ import { initPlayerBar } from './ui/player-bar.js';
 import { initModeBadge } from './ui/mode-badge.js';
 import { initStatusIndicator } from './ui/status-indicator.js';
 import { showToast } from './ui/toast.js';
+import { registerServiceWorker } from './pwa/register-sw.js';
+import { initInstallPrompt, promptInstall } from './pwa/install-prompt.js';
+import { initNetworkStatus } from './pwa/network-status.js';
 
 const log = createLogger('main');
 const params = new URLSearchParams(window.location.search);
@@ -24,9 +27,45 @@ initStatusIndicator();
 initPlayerBar();
 initChatView();
 
-// ---------- Red ----------
-window.addEventListener('online', () => setState('network', 'online'));
-window.addEventListener('offline', () => setState('network', 'offline'));
+// ---------- PWA: red, instalación y actualizaciones ----------
+initNetworkStatus();
+initInstallPrompt();
+registerServiceWorker();
+
+on('network:changed', ({ network }) => {
+  showToast(network === 'offline'
+    ? 'Sin conexión: la interfaz sigue disponible, pero la música necesita internet.'
+    : 'Conexión recuperada.');
+});
+
+let installOffered = false;
+on('pwa:installable', () => {
+  if (installOffered || isDemo) return;
+  installOffered = true;
+  pushMessage({
+    role: 'dj',
+    text: 'Puedes instalarme como app: abro más rápido y sin la barra del navegador.',
+    actions: [{ label: 'Instalar Personal DJ', event: 'pwa:install-request', primary: true }],
+  });
+});
+
+on('pwa:install-request', async () => {
+  const outcome = await promptInstall();
+  if (outcome === 'accepted') showToast('Instalando Personal DJ…');
+  else if (outcome === 'dismissed') showToast('Sin problema. Puedes instalarla después desde el menú del navegador.');
+  else showToast('El navegador ya no ofrece la instalación. Usa «Instalar app» en su menú.');
+});
+
+on('pwa:installed', () => showToast('Personal DJ quedó instalada.'));
+
+on('pwa:update-ready', ({ apply }) => {
+  const bar = document.getElementById('update-bar');
+  bar.hidden = false;
+  document.getElementById('update-btn').onclick = () => {
+    document.getElementById('update-btn').disabled = true;
+    apply();
+  };
+});
 
 // ---------- Demostración ----------
 if (isDemo) {

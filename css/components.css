@@ -380,3 +380,23 @@
 /* En la columna estrecha de la cabina, el estado va bajo el artista. */
 .upnext .track { grid-template-columns: 44px minmax(0, 1fr); }
 .upnext .track .status { grid-column: 2; justify-self: start; }
+
+/* ---------- Aviso de versión nueva ---------- */
+.update-bar {
+  position: fixed;
+  left: 50%;
+  top: max(var(--s-3), env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--s-4));
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-pill);
+  background: var(--c-tablero);
+  font-size: var(--fs-sm);
+  box-shadow: 0 8px 24px rgb(5 4 15 / 0.5);
+}

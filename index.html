@@ -8,7 +8,9 @@
   <meta name="description" content="Tu DJ personal sobre Spotify: pídele música como si le escribieras por WhatsApp.">
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self' https://sdk.scdn.co; style-src 'self'; font-src 'self'; img-src 'self' data: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com; connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://*.spotify.com https://*.scdn.co wss://*.spotify.com https://api.reccobeats.com https://musicbrainz.org https://labs.api.listenbrainz.org; frame-src https://sdk.scdn.co https://*.spotify.com; media-src 'self' blob: https:; base-uri 'self'; form-action 'self'">
-  <link rel="icon" href="data:,">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <title>Personal DJ</title>
   <link rel="preload" href="assets/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/tokens.css">
@@ -76,7 +78,7 @@
         </div>
         <div class="deck__meta">
           <p class="deck__state" id="deck-state">Nada sonando</p>
-          <p class="deck__title" id="deck-title">Aún no hay sesión</p>
+          <p class="deck__title" id="deck-title">Sin sesión</p>
           <p class="deck__artist" id="deck-artist"></p>
         </div>
       </div>
@@ -121,5 +123,10 @@
   </div>
 
   <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+
+  <div class="update-bar" id="update-bar" role="status" hidden>
+    <span>Hay una versión nueva de Personal DJ.</span>
+    <button class="button button--small button--primary" id="update-btn" type="button">Actualizar</button>
+  </div>
 </body>
 </html>

@@ -66,7 +66,7 @@ export function initPlayerBar() {
 
     if (!track) {
       state.textContent = player.connection === 'ready' ? 'Listo para sonar' : 'Nada sonando';
-      title.textContent = 'Aún no hay sesión';
+      title.textContent = 'Sin sesión';
       artist.textContent = '';
     } else {
       state.textContent = isPlaying

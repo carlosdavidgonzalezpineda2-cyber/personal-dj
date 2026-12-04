@@ -2,12 +2,15 @@
 
 Un DJ personal sobre Spotify con el que hablas como por WhatsApp. Es una PWA hecha con HTML, CSS y JavaScript sin frameworks.
 
-## Estado: fases 0 y 1
+Publicada en https://carlosdavidgonzalezpineda2-cyber.github.io/personal-dj/
+
+## Estado: fases 0, 1 y 2
 
 | Qué | Estado |
 | --- | --- |
-| Fase 0: página de diagnóstico contra tu cuenta real | Lista para que la ejecutes |
+| Fase 0: diagnóstico contra tu cuenta real | Ejecutado el 4 dic 2026 en Android |
 | Fase 1: interfaz completa (móvil y escritorio) | Lista |
+| Fase 2: PWA instalable con interfaz disponible sin conexión | Lista |
 | Inicio de sesión PKCE, renovación del token y cierre de sesión | Funcionan (adelantados: el diagnóstico los necesita) |
 | Intérprete, motor, reproductor, modos | Fases 5 a 9. La interfaz dice que aún no están; no los finge |
 
@@ -73,8 +76,11 @@ En la demostración nada viene de Spotify, y una banda arriba lo avisa.
 ```text
 personal-dj/
 ├── index.html, diagnostico.html, server.py, README.md
+├── manifest.webmanifest, sw.js    PWA: instalación y caché de la interfaz
+├── tools/build-sw.py              Versión y lista de archivos del Service Worker
 ├── callback/index.html            Destino del Redirect URI
 ├── assets/fonts/                  Bricolage Grotesque (licencia OFL incluida)
+├── assets/icons/                  Iconos de la app (normal, enmascarable, Apple)
 ├── css/                           tokens, base, layout, components, diagnostico, callback
 ├── js/
 │   ├── main.js, config.js
@@ -83,11 +89,36 @@ personal-dj/
 │   ├── spotify/api-client.js      401 → renueva; 429 por velocidad → reintenta; 429 por cuota → se detiene
 │   ├── storage/db.js              IndexedDB
 │   ├── diagnostico/               checks, sdk-check, main (fase 0)
+│   ├── pwa/                       register-sw, install-prompt, network-status (fase 2)
 │   └── ui/                        chat, mensajes, cabina, insignia de modo, estado, avisos, demo
 └── tests/                         test.html + pruebas de PKCE, registro y errores
 ```
 
 Respecto al árbol aprobado se añaden `diagnostico.html` y `js/diagnostico/`, `js/auth/callback-page.js`, `js/ui/format.js`, `js/ui/toast.js`, `js/ui/demo-data.js` y dos hojas de estilo pequeñas.
+
+## 6. La app instalada (fase 2)
+
+**Instalar en Android:** abre la dirección publicada en Chrome. El DJ te ofrecerá «Instalar Personal DJ» en el chat. Si no aparece, usa el menú ⋮ → **Instalar app** (o **Añadir a pantalla de inicio**).
+
+**Qué funciona sin conexión y qué no:**
+
+| Qué | Sin conexión |
+| --- | --- |
+| Abrir la app y ver la interfaz | Sí: el Service Worker guarda HTML, CSS, JS, fuente e iconos |
+| Datos ya guardados (sesión, perfil, historial) | Sí, en IndexedDB del teléfono |
+| Reproducir música en el navegador | No: el reproductor de Spotify siempre transmite por internet |
+| Reproducir tus descargas | Solo la app oficial de Spotify, nunca esta PWA |
+
+El Service Worker solo guarda archivos de la propia app. Nunca guarda respuestas de Spotify, MusicBrainz, ListenBrainz ni ReccoBeats.
+
+**Actualizaciones:** cuando publico una versión nueva, aparece arriba «Hay una versión nueva» con el botón **Actualizar**. No se aplica sola para no cortar una sesión.
+
+**Antes de cada publicación** hay que regenerar la lista de archivos del Service Worker:
+
+```bash
+python tools/build-sw.py          # reescribe la versión y la lista en sw.js
+python tools/build-sw.py --check  # comprueba que esté al día
+```
 
 ## Seguridad
 
