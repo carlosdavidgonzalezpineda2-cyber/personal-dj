@@ -4,8 +4,8 @@
 import { config } from '../config.js';
 import { login, logout, restoreSession, grantedScopes } from '../auth/auth.js';
 import { userMessage } from '../core/errors.js';
-import { buildChecks } from './checks.js?v=2';
-import { checkPlaybackSdk } from './sdk-check.js?v=2';
+import { buildChecks } from './checks.js?v=3';
+import { checkPlaybackSdk } from './sdk-check.js?v=3';
 
 const $ = (id) => document.getElementById(id);
 const els = {

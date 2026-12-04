@@ -227,6 +227,11 @@ export function buildChecks(ctx) {
       skip: () => (!ctx.isrcs?.length ? 'Tus canciones no traen ISRC' : null),
       run: async () => runMusicBrainz(ctx),
     },
+    {
+      id: 'listenbrainz', group: 'Servicios externos', label: 'ListenBrainz: artistas similares (sustituto de Related Artists)', expect: 'available', external: true,
+      skip: () => (!ctx.mbArtistIds?.length ? 'MusicBrainz no devolvió artistas para probar' : null),
+      run: async () => runListenBrainz(ctx),
+    },
   ];
 }
 
@@ -259,22 +264,34 @@ async function runReccoBeatsCoverage(ctx) {
   };
 }
 
-// MusicBrainz: ISRC → grabación → artista → géneros. Máximo 1 petición por segundo.
+// MusicBrainz: ISRC → artista → géneros. Máximo 1 petición por segundo.
+// Desde el navegador, MusicBrainz comparte una cuota global entre todos los usuarios
+// de Chrome y a veces responde 503: se reintenta con espera creciente.
+async function fetchMusicBrainz(url, stats) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const res = await fetchJson(url);
+    stats.requests += 1;
+    if (res.status !== 503) return res;
+    stats.retries += 1;
+    await sleep(1500 * (attempt + 1));
+  }
+  return { ok: false, status: 503, body: null };
+}
+
 async function runMusicBrainz(ctx) {
   const base = 'https://musicbrainz.org/ws/2';
   const isrcs = ctx.isrcs.slice(0, 5);
+  const stats = { requests: 0, retries: 0 };
   let recordingsFound = 0;
-  let recordingsWithGenres = 0;
   const artistIds = new Set();
   let lastStatus = 0;
 
   for (const isrc of isrcs) {
-    const res = await fetchJson(`${base}/isrc/${encodeURIComponent(isrc)}?inc=artist-credits+genres&fmt=json`);
+    const res = await fetchMusicBrainz(`${base}/isrc/${encodeURIComponent(isrc)}?inc=artist-credits&fmt=json`, stats);
     lastStatus = res.status;
     if (res.blocked) return { r: { ok: false, status: 0 }, note: 'El navegador bloqueó la petición (CORS o red)' };
     const recordings = res.body?.recordings ?? [];
     if (recordings.length) recordingsFound += 1;
-    if (recordings.some((rec) => rec.genres?.length)) recordingsWithGenres += 1;
     const artistId = recordings[0]?.['artist-credit']?.[0]?.artist?.id;
     if (artistId) artistIds.add(artistId);
     await sleep(1100);
@@ -284,47 +301,27 @@ async function runMusicBrainz(ctx) {
   let genreCount = 0;
   const artists = [...artistIds].slice(0, 3);
   for (const id of artists) {
-    const res = await fetchJson(`${base}/artist/${id}?inc=genres+tags&fmt=json`);
+    const res = await fetchMusicBrainz(`${base}/artist/${id}?inc=genres+tags&fmt=json`, stats);
     lastStatus = res.status;
     const genres = res.body?.genres ?? [];
-    const tags = res.body?.tags ?? [];
-    if (genres.length || tags.length) artistsWithGenres += 1;
+    if (genres.length || (res.body?.tags ?? []).length) artistsWithGenres += 1;
     genreCount += genres.length;
     await sleep(1100);
   }
+  ctx.mbArtistIds = artists;
 
   return {
     r: { ok: recordingsFound > 0, status: lastStatus },
-    note: `ISRC reconocidos: ${recordingsFound} de ${isrcs.length} (con géneros propios: ${recordingsWithGenres}). Artistas con géneros o etiquetas: ${artistsWithGenres} de ${artists.length} (${genreCount} géneros en total).`,
+    note: `ISRC reconocidos: ${recordingsFound} de ${isrcs.length}. Artistas con géneros: ${artistsWithGenres} de ${artists.length} (${genreCount} géneros). Peticiones: ${stats.requests}, reintentos por 503: ${stats.retries}.`,
   };
 }
 
-async function runReccoBeats(ctx) {
-  const ids = ctx.trackIds.slice(0, 5);
-  const base = config.endpoints.reccobeats;
-  let lookup;
-  try {
-    lookup = await fetch(`${base}/track?ids=${ids.join(',')}`, { headers: { Accept: 'application/json' } });
-  } catch {
-    return { r: { ok: false, status: 0 }, note: 'El navegador bloqueó la petición (CORS o red). No se podrá usar desde la PWA sin un intermediario.' };
-  }
-  const lookupBody = await lookup.json().catch(() => null);
-  const found = lookupBody?.content ?? lookupBody?.tracks ?? (Array.isArray(lookupBody) ? lookupBody : []);
-  if (!lookup.ok) return { r: { ok: false, status: lookup.status }, note: 'Búsqueda de canciones rechazada' };
-  if (!found.length) return { r: { ok: true, status: lookup.status }, note: `0 de ${ids.length} canciones reconocidas`, forceVerdict: 'unexpected' };
-
-  const uuid = found[0]?.id;
-  let features = null;
-  let featStatus = 0;
-  try {
-    const res = await fetch(`${base}/track/${uuid}/audio-features`, { headers: { Accept: 'application/json' } });
-    featStatus = res.status;
-    features = res.ok ? await res.json() : null;
-  } catch { /* se informa abajo */ }
-
-  const keys = features ? ['energy', 'valence', 'danceability', 'tempo', 'acousticness'].filter((k) => k in features) : [];
-  return {
-    r: { ok: Boolean(features), status: featStatus || lookup.status },
-    note: `${found.length} de ${ids.length} canciones reconocidas; rasgos recibidos: ${keys.join(', ') || 'ninguno'}`,
-  };
+// ListenBrainz: artistas similares a partir del identificador de MusicBrainz (sustituye a Related Artists).
+async function runListenBrainz(ctx) {
+  const id = ctx.mbArtistIds?.[0];
+  const algorithm = 'session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30';
+  const res = await fetchJson(`https://labs.api.listenbrainz.org/similar-artists/json?artist_mbids=${id}&algorithm=${algorithm}`);
+  if (res.blocked) return { r: { ok: false, status: 0 }, note: 'El navegador bloqueó la petición (CORS o red)' };
+  const list = Array.isArray(res.body) ? res.body : [];
+  return { r: { ok: res.ok && list.length > 0, status: res.status }, note: `${list.length} artistas similares para uno de tus artistas` };
 }
