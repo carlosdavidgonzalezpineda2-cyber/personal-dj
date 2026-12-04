@@ -225,8 +225,8 @@ export async function gatherCandidates(session, { raw, enrichment, profile, mode
   // «Música de X»: solo canciones de esos artistas.
   if (exact.length) {
     const all = [];
-    for (const ref of exact.slice(0, 4)) {
-      const own = await artistOwnTracks({ id: ref.id, name: ref.name }, raw, { discovery, want: Math.ceil(target / Math.min(4, exact.length)) + 5 });
+    for (const ref of exact.slice(0, 10)) {
+      const own = await artistOwnTracks({ id: ref.id, name: ref.name }, raw, { discovery, want: Math.ceil(target / Math.min(10, exact.length)) + 5 });
       all.push(...own.filter((t) => !onlyTrackIds || onlyTrackIds.has(t.id)));
     }
     return dedupe(all);

@@ -80,7 +80,7 @@ export const NOT_TOO_FAST = /\b(sin ser|pero no|no tan|que no sea|no muy|no dema
 
 // ---------- Novedad ----------
 export const DISCOVER = ['descubrir', 'algo nuevo', 'musica nueva', 'cosas nuevas', 'artistas nuevos', 'canciones nuevas', 'nuevos artistas', 'que no conozca', 'que no conozco', 'no conozca', 'desconocido', 'desconocidos', 'explorar', 'explora', 'busca algo', 'algo diferente', 'otra cosa', 'novedades', 'fuera de lo comun'];
-export const KNOWN = ['conocidas', 'que conozca', 'que me sepa', 'mis favoritas', 'de siempre', 'lo de siempre', 'clasicos', 'ya conozco', 'que ya conozco'];
+export const KNOWN = ['las que mas escucho', 'que mas escucho', 'lo que mas escucho', 'las que mas oigo', 'las que mas pongo', 'mis mas escuchadas', 'las mas escuchadas', 'mas escuchadas', 'que mas he escuchado', 'las que mas me gustan', 'las de siempre', 'conocidas', 'que conozca', 'que me sepa', 'mis favoritas', 'de siempre', 'lo de siempre', 'clasicos', 'ya conozco', 'que ya conozco'];
 export const SURPRISE = ['sorprendeme', 'sorpresa', 'lo que sea', 'tu elige', 'lo que quieras', 'random', 'aleatorio', 'cualquier cosa', 'lo que tu quieras'];
 
 // ---------- Cambio de modo ----------
@@ -107,7 +107,7 @@ export const LIST_JOINERS = new Set(['y', 'e', 'o', 'u', 'ni', 'luego', 'despues
 // En un título de canción solo cortan estas («la que dice no me queda más» es todo el título).
 export const SONG_STOP = new Set(['pero', 'porfa', 'plis', 'aunque', 'mientras']);
 // Frases que empiezan como un nombre pero no lo son: «lo de siempre», «la de antes», «eso».
-export const NOT_A_NAME = /^(un|una|unas|unos|uno|otra|otro|otras|otros|lo|el nuevo|el ultimo|la nueva|la ultima|nuevo|nueva|ultimo|ultima|disco|album|esto|eso|esta|este|estas|estos|esa|ese|esas|esos|antes|siempre|ayer|hace|hoy|ahorita|ella|el de|la de|las de|los de|el que|la que|las que|los que|mi (playlist|lista|musica|top|biblioteca|cancion|canciones|favorita|favoritas|rola)|mis|tu|tus|su|sus|nada|todo|todos|algo|musica|canciones|cancion|rolas|playlist|lista|favoritas)\b/;
+export const NOT_A_NAME = /^((los|las) siguientes|siguientes|(estos|estas|varios|varias|unos|unas|mis|los|las) (artistas|grupos|bandas|cantantes)|artistas|grupos|bandas|cantantes|un|una|unas|unos|uno|otra|otro|otras|otros|lo|el nuevo|el ultimo|la nueva|la ultima|nuevo|nueva|ultimo|ultima|disco|album|esto|eso|esta|este|estas|estos|esa|ese|esas|esos|antes|siempre|ayer|hace|hoy|ahorita|ella|el de|la de|las de|los de|el que|la que|las que|los que|mi (playlist|lista|musica|top|biblioteca|cancion|canciones|favorita|favoritas|rola)|mis|tu|tus|su|sus|nada|todo|todos|algo|musica|canciones|cancion|rolas|playlist|lista|favoritas)\b/;
 
 // ---------- Orden de la lista ----------
 // «ponlas en aleatorio», «revueltas», «no por partes»: mezclar sin bloques por artista.
@@ -132,7 +132,9 @@ export const FILLER_WORDS = new Set(('de del la el los las lo y e a en un una un
   + 'todos cosas cosa tipo estilo onda letra voz groserias anuncios nuevo nueva nuevos nuevas viejito viejita viejitos viejitas '
   + 'actual actuales moda momento antes ahora siempre ingles espanol mexicano mexicana mexicanos mexicanas vivo exitos exito '
   + 'hits mejores mejor bueno buena buenos buenas chido chida chidos chidas rifada rifadas sus su solo solamente '
-  + 'favoritas favoritos pegadas pegaditas famosas conocidas').split(' '));
+  + 'favoritas favoritos pegadas pegaditas famosas conocidas siguientes artistas grupos bandas cantantes').split(' '));
+// Adjetivos que pueden ser parte de un nombre («Axolotes Mexicanos»): no cortan una lista de nombres.
+export const NAME_SAFE_WORDS = new Set(['mexicano', 'mexicana', 'mexicanos', 'mexicanas', 'nuevo', 'nuevos', 'nueva', 'nuevas', 'retro']);
 // Adjetivos y frases que acompañan a un género o artista sin ser parte del nombre.
 export const VOCAB_EXTRA = ['en vivo', 'en espanol', 'en ingles', 'de antes', 'de moda', 'del momento', 'viejito', 'viejitos', 'viejita', 'viejitas', 'old school', 'retro', 'mexicano', 'mexicana', 'mexicanos', 'mexicanas', 'nuevo', 'nuevos', 'nueva', 'nuevas', 'de siempre', 'sin letra', 'de fondo', 'fondo', 'ambiente', 'de ambiente', 'para ambientar', 'ambientar'];
 

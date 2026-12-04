@@ -101,7 +101,7 @@ function findKnownArtists(text, knownArtists) {
 }
 
 /** ¿El texto empieza con una frase descriptiva («de los 90», «romantico», «para dormir»)? */
-const startsDescriptive = (rest) => DESCRIPTIVE.some((p) => rest === p || rest.startsWith(`${p} `));
+const startsDescriptive = (rest) => DESCRIPTIVE.some((p) => !L.NAME_SAFE_WORDS.has(p) && (rest === p || rest.startsWith(`${p} `)));
 
 /**
  * Palabras de un nombre (o lista de nombres) desde una posición.
@@ -112,7 +112,7 @@ function collectNames(words) {
   const out = [];
   for (let i = 0; i < words.length; i += 1) {
     const w = words[i];
-    if (L.STOP_WORDS.has(w) || out.length >= 12) break;
+    if (L.STOP_WORDS.has(w) || out.length >= 40) break;
     if (out.length && !L.LIST_JOINERS.has(out.at(-1)) && startsDescriptive(words.slice(i).join(' '))) break;
     out.push(w);
   }
@@ -157,7 +157,9 @@ function splitNames(words, firstIndex, commas) {
   });
   if (current.length) names.push(current);
   // «y de José José» → «jose jose»; «primero a José José» → «jose jose».
-  return names.map((n) => n.join(' ').replace(L.ORDINAL_LEAD, '').replace(/^(de|a) /, '')).filter(Boolean);
+  return names.map((n) => n.join(' ')
+    .replace(/^((los|las) siguientes|estos|estas|mis|varios|unos) (artistas|grupos|bandas|cantantes) /, '')
+    .replace(L.ORDINAL_LEAD, '').replace(/^(de|a) /, '')).filter(Boolean);
 }
 
 /**

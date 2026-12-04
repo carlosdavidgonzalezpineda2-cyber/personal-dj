@@ -10,7 +10,7 @@ const BEFORE_STRIP = [
   [/j[\s-]?pop/g, 'jpop'],
   [/(\d+)\s*min\b/g, '$1 minutos'],
   [/(\d)\s*['’]\s*s\b/g, '$1s'], // 80's → 80s
-  [/,/g, ' zzcomazz '], // las comas separan listas de artistas
+  [/[,:;]/g, ' zzcomazz '], // comas, dos puntos y punto y coma separan listas de artistas
 ];
 
 // Jerga y abreviaturas (ya sin acentos). Solo palabras completas.

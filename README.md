@@ -199,6 +199,8 @@ En modo SOLO DESCARGADAS no se hace la lectura completa (salvo que no haya perfi
 - Canciones: «pon la canción Payaso de Rodeo», «ponme la de El Triste», «pon Despacito». Suena primero la que pediste (la original, no un cover) y luego otras en esa onda.
 - Sobre lo que suena: «otra parecida a esta», «más de este artista», «repite la canción».
 - Épocas: «música de los 80», «rock noventero».
+- Listas largas de artistas: «pon música de los siguientes artistas: The Handsome Devil, Cometa a la Deriva, Los Vaguens…» (hasta 10 artistas por pedido, repartidos parejo y revueltos).
+- «Las que más escucho»: de cada artista elige tus más escuchadas (tus tops de Spotify, lo que has puesto, tus guardadas y tus «me gusta»); si no alcanzan, completa con sus más populares.
 - Cuántas: «29 canciones de cumbia», «una lista de 100», «treinta y cinco rolas tranquilas» (hasta 100). Para listas grandes busca más páginas y más discos; si no alcanza, dice cuántas encontró.
 - Orden: «en aleatorio», «revueltas», «en desorden», «no por partes» → mezcladas sin bloques (nunca tres seguidas del mismo artista mientras haya otro). Si pides varios artistas, se mezclan aunque no lo digas. «Primero José José y luego Los Bukis» → por artista, en ese orden.
 - Pedidos: «algo como Tyler, The Creator pero más tranquilo», «indie melancólico sin ser demasiado lento», «pop para estudiar sin reggaetón», «música para correr», «sorpréndeme», «20 canciones para manejar de noche».

@@ -10,7 +10,7 @@
 // archivos: cualquier cambio produce una versión nueva y el navegador la detecta.
 
 // <build:start>
-const VERSION = '2bfef8bd9b';
+const VERSION = 'cc867635f5';
 const ASSETS = [
   "./",
   "./index.html",
@@ -39,6 +39,7 @@ const ASSETS = [
   "./js/engine/diversity.js",
   "./js/engine/dj.js",
   "./js/engine/features.js",
+  "./js/engine/listening.js",
   "./js/engine/scorer.js",
   "./js/engine/sequencer.js",
   "./js/engine/weights.js",

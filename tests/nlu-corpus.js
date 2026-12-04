@@ -458,6 +458,15 @@ export const CORPUS = [
   ['algo como Bad Bunny y Feid', { art: ['bad bunny|similar', 'feid|similar'], known: true }],
   ['pon primero a José José y luego a Los Vaguens', { art: ['jose jose|exacto', 'los vaguens|exacto'], orden: 'secuencial', known: true }],
   ['los vaguens', { art: ['los vaguens|exacto'], known: true }],
+
+  // ---------- Listas largas de artistas ----------
+  ['Pon música de los siguientes artistas, the handsome devil, cometa a la deriva, los vaguens, enjambre, axolotes mexicanos, Aiko el grupo y Lázaro suplika dopamina. Que sean 40 canciones y que sean las que más escucho',
+    { art: ['the handsome devil|exacto', 'cometa a la deriva|exacto', 'los vaguens|exacto', 'enjambre|exacto', 'axolotes mexicanos|exacto', 'aiko el grupo|exacto', 'lazaro suplika dopamina|exacto'], n: 40, nov: 'baja', known: true }],
+  ['pon a estos artistas: Zoé, Siddhartha y Enjambre', { art: ['zoe|exacto', 'siddhartha|exacto', 'enjambre|exacto'] }],
+  ['quiero las que más escucho de Los Vaguens', { art: ['los vaguens|exacto'], nov: 'baja', known: true }],
+  ['pon Axolotes Mexicanos', { art: ['axolotes mexicanos|exacto'] }],
+  ['pon indie mexicano', { inc: ['indie'] }],
+  ['ponme a Caifanes, Fobia, Maldita Vecindad, Café Tacvba, Santa Sabina, Los Bunkers, Siddhartha, Zoé, Enjambre y Porter', { art: ['caifanes|exacto', 'fobia|exacto', 'maldita vecindad|exacto', 'cafe tacvba|exacto', 'santa sabina|exacto', 'los bunkers|exacto', 'siddhartha|exacto', 'zoe|exacto', 'enjambre|exacto', 'porter|exacto'] }],
 ];
 
 export const KNOWN_ARTISTS = KNOWN;

@@ -200,3 +200,21 @@ test('Por artista: «primero José José y luego Los Bukis» respeta ese orden',
   const out = groupByArtistOrder(mixed, ['JJ', 'BK']).map((t) => t.artistIds[0]).join('');
   assertEqual(out, 'JJJJJJBKBKBK');
 });
+
+// ---------- «Las que más escucho» ----------
+import { listenScores, pickMostListened } from '../js/engine/listening.js';
+
+test('Más escuchadas: elige las tuyas de cada artista, repartidas parejo', () => {
+  const raw = { top: { short_term: { tracks: ['a3'] }, medium_term: { tracks: ['b2'] }, long_term: { tracks: ['a1'] } }, saved: [{ id: 'b5' }] };
+  const history = [{ kind: 'play', trackId: 'a1' }, { kind: 'feedback', trackId: 'a2', value: -1 }];
+  const scores = listenScores(raw, history);
+  const pool = [...['a0', 'a1', 'a2', 'a3', 'a4'].map((id) => ({ id, artistIds: ['A'] })), ...['b0', 'b1', 'b2', 'b5'].map((id) => ({ id, artistIds: ['B'] }))];
+  const picked = pickMostListened(pool, ['A', 'B'], 4, scores).map((t) => t.id);
+  assertEqual(picked.sort().join(), ['a1', 'a3', 'b2', 'b5'].sort().join());
+  assert(!pickMostListened(pool, ['A'], 5, scores).slice(0, 4).some((t) => t.id === 'a2'), 'la marcada con «esta no» va al final');
+});
+
+test('Más escuchadas: si un artista tiene pocas, los otros completan', () => {
+  const pool = [{ id: 'a0', artistIds: ['A'] }, ...['b0', 'b1', 'b2', 'b3', 'b4'].map((id) => ({ id, artistIds: ['B'] }))];
+  assertEqual(pickMostListened(pool, ['A', 'B'], 5, new Map()).length, 5);
+});

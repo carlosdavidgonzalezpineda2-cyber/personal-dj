@@ -15,6 +15,7 @@ import { candidateFeatures, familiesOfCandidate } from './features.js';
 import { scoreCandidate, isExcluded } from './scorer.js';
 import { selectDiverse } from './diversity.js';
 import { sequence, mixShuffle, groupByArtistOrder } from './sequencer.js';
+import { listenScores, pickMostListened } from './listening.js';
 import { getWeights } from './weights.js';
 import { fetchMissingFeatures } from '../music/features/feature-provider.js';
 import { loadProfileData, refreshProfile, saveEnrichment } from '../profile/profile-service.js';
@@ -245,22 +246,23 @@ async function replan({ modified = false, quiet = false } = {}) {
     // Cuánta música nueva cabe según lo pedido: «para estudiar» = sobre todo conocida.
     // Si pediste artistas concretos, todas pueden ser suyas y no hay tope de canciones nuevas.
     const maxNew = exactIds.size ? count : noveltyTarget <= 0.3 ? Math.ceil(count * 0.3) : noveltyTarget < 0.6 ? Math.ceil(count * 0.6) : count;
+    const exactOrder = session.artistasReferencia.filter((a) => exactIds.has(a.id)).map((a) => a.id);
     // Varios artistas pedidos: se reparten parejo; si a uno le faltan canciones, los demás completan.
     const maxPerArtist = Math.max(2, Math.ceil(count / 15));
-    let chosen = selectDiverse(pool, count, {
+    const mostListened = exactIds.size > 0 && session.preferencia === 'conocida';
+    let chosen = mostListened ? pickMostListened(pool, exactOrder, count, listenScores(raw, history)) : selectDiverse(pool, count, {
       maxPerArtist,
       referenceArtistIds: exactIds.size ? exactIds : referenceIds,
       maxPerReference: exactIds.size ? Math.ceil(count / exactIds.size) : Math.max(3, maxPerArtist),
       maxNew,
     });
-    if (exactIds.size > 1 && chosen.length < count) {
+    if (!mostListened && exactIds.size > 1 && chosen.length < count) {
       const taken = new Set(chosen.map((c) => c.id));
       chosen = [...chosen, ...selectDiverse(pool.filter((c) => !taken.has(c.id)), count - chosen.length, { maxPerArtist, referenceArtistIds: exactIds, maxPerReference: count, maxNew })];
     }
     const startTrack = modified && current ? pool.find((c) => c.id === current.id) ?? { features: candidateFeatures({ id: current.id, artistIds: current.artistIds }, snapshot, enrichment.features), families: [] } : null;
     // Orden: revuelto si lo pediste (o si pediste varios artistas: nunca en bloques), por artista si dijiste
     // «primero X y luego Y», y si no, con transiciones suaves.
-    const exactOrder = session.artistasReferencia.filter((a) => exactIds.has(a.id)).map((a) => a.id);
     let sequenced;
     if (!chosen.length) sequenced = { ordered: [], maxJump: 0 };
     else if (session.orden === 'aleatorio' || (exactIds.size > 1 && session.orden !== 'secuencial')) sequenced = { ordered: mixShuffle(chosen), maxJump: null };
@@ -326,6 +328,7 @@ async function replan({ modified = false, quiet = false } = {}) {
  */
 async function resolveReferences(s, raw, mode) {
   const allowSearch = mode !== 'ahorro';
+  const original = [...s.artistasReferencia];
   const refs = [];
   const groups = new Map();
   for (const ref of s.artistasReferencia) {
@@ -336,7 +339,7 @@ async function resolveReferences(s, raw, mode) {
   }
   for (const [group, members] of groups) {
     const whole = await resolveArtist(group.replace(/ Y /g, ' y ').replace(/ E /g, ' e '), raw, { allowSearch });
-    if (whole.status === 'ok') refs.push({ ...members[0], name: whole.artist.name, id: whole.artist.id, grupo: undefined });
+    if (whole.status === 'ok') refs.push({ ...members[0], name: whole.artist.name, id: whole.artist.id, grupo: undefined, from: members[0].name });
     else refs.push(...members.map((m) => ({ ...m, grupo: undefined })));
   }
 
@@ -353,7 +356,7 @@ async function resolveReferences(s, raw, mode) {
       if (alt.status === 'ok') { result = alt; viaResidue = true; }
     }
     if (result.status === 'ok') {
-      kept.push({ name: result.artist.name, id: result.artist.id, relacion: ref.relacion });
+      kept.push({ name: result.artist.name, id: result.artist.id, relacion: ref.relacion, from: ref.name });
       // «Daft Punk», «Banda MS»: era un artista, no un género.
       if (ref.tentativo && !viaResidue) {
         s.generosIncluidos = s.generosIncluidos.filter((g) => !(ref.generos ?? []).includes(g.query));
@@ -371,8 +374,9 @@ async function resolveReferences(s, raw, mode) {
     }
     unresolved.push({ name: ref.name, status: result.status, alternatives: result.alternatives });
   }
-  // Solo se quedan los que existen: el resto se pregunta, no se adivina.
-  s.artistasReferencia = kept;
+  // Solo se quedan los que existen: el resto se pregunta, no se adivina. En el orden en que los pediste.
+  const position = (name) => { const i = original.findIndex((r) => r.name === name || r.grupo === name); return i < 0 ? original.length : i; };
+  s.artistasReferencia = kept.map((k, i) => ({ k, i, p: position(k.from ?? k.name) })).sort((a, b) => a.p - b.p || a.i - b.i).map(({ k }) => { const rest = { ...k }; delete rest.from; return rest; });
   return { unresolved, songs };
 }
 

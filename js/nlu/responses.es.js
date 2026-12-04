@@ -54,7 +54,7 @@ export function describeSession(s) {
   if (s.generosExcluidos.length) parts.push(`sin ${joinWords(s.generosExcluidos.map(prettyGenre))}`);
   if (s.artistasExcluidos.length) parts.push(`sin ${joinWords(s.artistasExcluidos.map((a) => a.name))}`);
   if (s.novedad != null && s.novedad >= 0.7) parts.push('con mucho descubrimiento');
-  else if (s.novedad != null && s.novedad <= 0.15) parts.push('solo cosas que conoces');
+  else if (s.novedad != null && s.novedad <= 0.15) parts.push(exact.length ? 'las que más escuchas' : 'solo cosas que conoces');
   if (s.orden === 'aleatorio') parts.push('revueltas');
   else if (s.orden === 'secuencial' && exact.length > 1) parts.push(`primero ${joinWords(exact.map((a) => a.name)).replace(/ y ([^,]*)$/, ' y luego $1')}`);
   return parts.join(', ');
