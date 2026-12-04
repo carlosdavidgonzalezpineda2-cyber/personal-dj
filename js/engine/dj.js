@@ -10,7 +10,7 @@ import { interpret } from '../nlu/interpreter.js';
 import { mergeIntent } from '../nlu/context-merger.js';
 import { emptyIntent } from '../nlu/intent-schema.js';
 import { sessionIntro, HELP } from '../nlu/responses.es.js';
-import { gatherCandidates, resolveArtist } from './candidates.js';
+import { gatherCandidates, resolveArtist, findSong } from './candidates.js';
 import { candidateFeatures, familiesOfCandidate } from './features.js';
 import { scoreCandidate, isExcluded } from './scorer.js';
 import { selectDiverse } from './diversity.js';
@@ -26,6 +26,7 @@ import * as ep from '../spotify/endpoints.js';
 import { pushMessage } from '../ui/chat-view.js';
 import { profileMessage } from '../ui/profile-summary.js';
 import { settings } from '../storage/settings.js';
+import { simplifyName } from '../core/text.js';
 
 const log = createLogger('dj');
 const DEFAULT_COUNT = 15;
@@ -119,11 +120,20 @@ async function replan({ modified = false, quiet = false } = {}) {
 
     // 0. Artistas pedidos: encontrarlos de verdad antes de elegir nada.
     status('searching');
-    const askedArtists = session.artistasReferencia.length;
-    const unresolved = await resolveReferences(session, raw, mode);
-    if (askedArtists && !session.artistasReferencia.length) {
-      pushMessage(notFoundMessage(unresolved, mode));
+    // Un tentativo sin género dentro («pon Sin Bandera») cuenta como artista pedido.
+    const askedArtists = session.artistasReferencia.filter((a) => !a.tentativo || !a.generos?.length).length;
+    const { unresolved, songs } = await resolveReferences(session, raw, mode);
+    const missingSongs = await resolveSongs(session, raw, mode, songs);
+    if (!songs.length && (askedArtists || missingSongs.length) && !session.artistasReferencia.length && !session.generosIncluidos.length) {
+      const msg = notFoundMessage(unresolved, mode);
+      for (const title of missingSongs) msg.text.push(`No encontré la canción «${title}». ¿Está bien escrita?`);
+      pushMessage(msg);
       return null;
+    }
+    // Una canción pedida sin más: después siguen canciones parecidas a ella.
+    if (songs.length && !session.artistasReferencia.length && !session.generosIncluidos.length && !session.moods.length) {
+      const first = songs[0];
+      session.artistasReferencia.push({ name: first.artist.split(',')[0].trim(), id: first.artistIds?.[0], relacion: 'similar' });
     }
 
     // 1. Candidatas.
@@ -159,7 +169,7 @@ async function replan({ modified = false, quiet = false } = {}) {
         : `Spotify no me devolvió canciones de ${names}. Inténtalo de nuevo en un momento.` });
       return null;
     }
-    if (similarRefs.length && mode !== 'ahorro' && !candidates.some((c) => c.origin === 'reference' || c.origin === 'similar')) {
+    if (!songs.length && similarRefs.length && mode !== 'ahorro' && !candidates.some((c) => c.origin === 'reference' || c.origin === 'similar')) {
       pushMessage({
         role: 'dj',
         text: `No encontré canciones de ${similarRefs.map((a) => a.name).join(' ni ')} ni de artistas parecidos. Si quieres, pídeme un género o un ánimo.`,
@@ -203,10 +213,11 @@ async function replan({ modified = false, quiet = false } = {}) {
     // Que «cuando suena X» no se repita la que ya está sonando ni lo ya encolado.
     const current = getState().player.playing;
     const queuedIds = new Set(modified ? plannedTracks().map((t) => t.id) : []);
-    let pool = scored.filter((c) => c.id !== current?.id && !(modified && sessionTracks.has(c.id)) && !queuedIds.has(c.id));
+    const songIds = new Set(songs.map((t) => t.id));
+    let pool = scored.filter((c) => c.id !== current?.id && !songIds.has(c.id) && !(modified && sessionTracks.has(c.id)) && !queuedIds.has(c.id));
 
     // Si pediste un género (o un artista), lo que no encaja queda fuera mientras haya suficiente.
-    const count = session.cantidad ?? (session.duracionMin ? Math.max(5, Math.round(session.duracionMin / AVG_TRACK_MIN)) : DEFAULT_COUNT);
+    const count = Math.max(0, (session.cantidad ?? (session.duracionMin ? Math.max(5, Math.round(session.duracionMin / AVG_TRACK_MIN)) : DEFAULT_COUNT)) - songs.length);
     if (exactIds.size) {
       // «Música de X y Y»: únicamente canciones de esos artistas.
       pool = pool.filter((c) => c.artistIds?.some((id) => exactIds.has(id)));
@@ -219,7 +230,7 @@ async function replan({ modified = false, quiet = false } = {}) {
       if (fitting.length >= Math.min(count, 8)) pool = fitting;
     }
 
-    if (!pool.length) {
+    if (!pool.length && !songs.length) {
       pushMessage({ role: 'dj', text: mode === 'ahorro'
         ? 'En tus descargadas no encontré nada que encaje con eso. Prueba con algo más general o marca más playlists.'
         : 'No encontré canciones que encajen con eso. ¿Lo intentamos más general?',
@@ -238,7 +249,10 @@ async function replan({ modified = false, quiet = false } = {}) {
       maxNew,
     });
     const startTrack = modified && current ? pool.find((c) => c.id === current.id) ?? { features: candidateFeatures({ id: current.id, artistIds: current.artistIds }, snapshot, enrichment.features), families: [] } : null;
-    const { ordered, maxJump } = sequence(chosen, { start: startTrack });
+    const sequenced = chosen.length ? sequence(chosen, { start: startTrack }) : { ordered: [], maxJump: 0 };
+    // Las canciones que pediste por nombre van primero.
+    const ordered = [...songs.map((t) => ({ ...t, why: t.reason })), ...sequenced.ordered];
+    const { maxJump } = sequenced;
     ordered.forEach((t) => sessionTracks.add(t.id));
     persistSession();
 
@@ -259,7 +273,10 @@ async function replan({ modified = false, quiet = false } = {}) {
     if (!quiet) {
       const newArtists = [...new Set(ordered.filter((t) => t.noveltyValue === 1).map((t) => t.artist.split(',')[0]))];
       const knownCount = ordered.filter((t) => t.noveltyValue === 0).length;
-      const text = sessionIntro(session, { modified, newArtists, knownCount, total: ordered.length, mode, exact: exactIds.size > 0 });
+      const text = songs.length
+        ? [`Va «${songs[0].title}» de ${songs[0].artist}${songs.length > 1 ? ` y ${songs.length - 1} más que pediste` : ''}.`, ...(ordered.length > songs.length ? [`Luego siguen ${ordered.length - songs.length} en esa onda.`] : [])]
+        : sessionIntro(session, { modified, newArtists, knownCount, total: ordered.length, mode, exact: exactIds.size > 0 });
+      for (const title of missingSongs) text.push(`No encontré la canción «${title}».`);
       // Si algún artista no apareció, se dice (con sugerencias de nombre si las hay).
       if (unresolved.length) text.push(...notFoundMessage(unresolved, mode).text);
       pushMessage({
@@ -305,19 +322,53 @@ async function resolveReferences(s, raw, mode) {
   }
 
   const unresolved = [];
+  const kept = [];
+  const songs = [];
   for (const ref of refs) {
-    if (ref.id) continue;
-    const result = await resolveArtist(ref.name, raw, { allowSearch });
-    if (result.status === 'ok') {
-      ref.id = result.artist.id;
-      ref.name = result.artist.name;
-    } else {
-      unresolved.push({ name: ref.name, status: result.status, alternatives: result.alternatives });
+    if (ref.id) { kept.push(ref); continue; }
+    let result = await resolveArtist(ref.name, raw, { allowSearch });
+    let viaResidue = false;
+    // «José José boleros»: si el nombre completo no existe, se prueba sin el género.
+    if (result.status !== 'ok' && ref.residuo) {
+      const alt = await resolveArtist(ref.residuo, raw, { allowSearch });
+      if (alt.status === 'ok') { result = alt; viaResidue = true; }
     }
+    if (result.status === 'ok') {
+      kept.push({ name: result.artist.name, id: result.artist.id, relacion: ref.relacion });
+      // «Daft Punk», «Banda MS»: era un artista, no un género.
+      if (ref.tentativo && !viaResidue) {
+        s.generosIncluidos = s.generosIncluidos.filter((g) => !(ref.generos ?? []).includes(g.query));
+        const inside = simplifyName(ref.name);
+        s.reconocido = (s.reconocido ?? []).filter((r) => r === ref.name || !inside.includes(simplifyName(r)));
+      }
+      continue;
+    }
+    if (ref.tentativo && ref.generos?.length) continue; // no era un artista: se queda el género que tenía dentro
+    // «pon Despacito», «pon Amor Eterno de Rocío Dúrcal»: quizá era una canción.
+    if (ref.relacion !== 'similar') {
+      const song = (ref.posibleCancion && await findSong(ref.posibleCancion.titulo, ref.posibleCancion.artista, raw, { allowSearch }))
+        || await findSong(ref.name, null, raw, { allowSearch });
+      if (song) { songs.push(song); continue; }
+    }
+    unresolved.push({ name: ref.name, status: result.status, alternatives: result.alternatives });
   }
   // Solo se quedan los que existen: el resto se pregunta, no se adivina.
-  s.artistasReferencia = refs.filter((r) => r.id);
-  return unresolved;
+  s.artistasReferencia = kept;
+  return { unresolved, songs };
+}
+
+/** Canciones pedidas por nombre («la canción Payaso de Rodeo»). Se añaden a songs; devuelve los títulos que no aparecieron. */
+async function resolveSongs(s, raw, mode, songs) {
+  const allowSearch = mode !== 'ahorro';
+  const missing = [];
+  for (const req of s.cancionesPedidas ?? []) {
+    const found = await findSong(req.titulo, req.artista ?? null, raw, { allowSearch })
+      ?? (req.alternativa ? await findSong(req.alternativa.titulo, req.alternativa.artista, raw, { allowSearch }) : null);
+    if (found && !songs.some((t) => t.id === found.id)) songs.push(found);
+    else if (!found) missing.push(req.titulo);
+  }
+  s.cancionesPedidas = []; // solo suenan una vez: «más tranquilo» no las repite
+  return missing;
 }
 
 function notFoundMessage(unresolved, mode) {
@@ -352,6 +403,9 @@ async function runCommand(command) {
   switch (command) {
     case 'next': return player.command('next');
     case 'previous': return player.command('previous');
+    case 'repeat':
+      if (!p.playing) { pushMessage({ role: 'dj', text: 'Ahorita no suena nada que repetir.' }); return null; }
+      return player.command('seek', 0);
     case 'pause': return player.command('pause');
     case 'resume': return player.command('resume');
     case 'volumeUp': return player.command('volume', Math.min(1, (p.volume ?? 0.6) + 0.1));
@@ -379,6 +433,26 @@ async function runCommand(command) {
     case 'like': return feedback(1);
     case 'dislike': return feedback(-1);
     case 'savePlaylist': return saveSessionAsPlaylist();
+    case 'moreLikeThis':
+    case 'moreFromArtist': {
+      const t = p.playing;
+      if (!t?.artistIds?.length) {
+        pushMessage({ role: 'dj', text: 'Ahorita no suena nada. Pídeme un artista o un género y armo la sesión.' });
+        return null;
+      }
+      const artist = t.artist.split(',')[0].trim();
+      const similar = command === 'moreLikeThis';
+      session = mergeIntent(null, {
+        ...emptyIntent(),
+        artistasReferencia: [{ name: artist, id: t.artistIds[0], relacion: similar ? 'similar' : 'exacto' }],
+        generosExcluidos: session?.generosExcluidos ?? [],
+        artistasExcluidos: session?.artistasExcluidos ?? [],
+        reconocido: [similar ? `parecidas a «${t.title}»` : `más de ${artist}`],
+      });
+      sessionTracks.clear();
+      sessionTracks.add(t.id);
+      return replan({ modified: true });
+    }
     default: return null;
   }
 }

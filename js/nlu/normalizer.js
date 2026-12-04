@@ -9,6 +9,8 @@ const BEFORE_STRIP = [
   [/k[\s-]?pop/g, 'kpop'],
   [/j[\s-]?pop/g, 'jpop'],
   [/(\d+)\s*min\b/g, '$1 minutos'],
+  [/(\d)\s*['’]\s*s\b/g, '$1s'], // 80's → 80s
+  [/,/g, ' zzcomazz '], // las comas separan listas de artistas
 ];
 
 // Jerga y abreviaturas (ya sin acentos). Solo palabras completas.
@@ -35,6 +37,16 @@ const SLANG = {
   reggeaton: 'reggaeton',
   reggaetón: 'reggaeton',
   reggueton: 'reggaeton',
+  regeton: 'reggaeton',
+  reggeton: 'reggaeton',
+  regaeton: 'reggaeton',
+  rregueton: 'reggaeton',
+  reguetton: 'reggaeton',
+  reggaetton: 'reggaeton',
+  electronika: 'electronica',
+  elektronica: 'electronica',
+  guifi: 'wifi',
+  wuifi: 'wifi',
   perreito: 'perreo',
   electronico: 'electronica',
   tecno: 'techno',
@@ -63,10 +75,18 @@ export function normalize(input) {
     .replace(/[¿?¡!.,;:()"“”«»'’…]+/g, ' ')
     .replace(/[^a-z0-9ñ\s-]/g, ' ')
     .replace(/\s-\s|^-|-$/g, ' ')
+    .replace(/([a-zñ])\1{2,}/g, '$1') // «siguienteee», «tranquiiilo»
     .replace(/\s+/g, ' ')
     .trim();
-  const tokens = text.split(' ').map((t) => (t in SLANG ? SLANG[t] : t)).filter(Boolean);
-  return { text: tokens.join(' '), tokens, original };
+  // Las comas se recuerdan por posición de palabra: «Caifanes, Maná y Héroes» son tres nombres.
+  const words = [];
+  const commas = new Set();
+  for (const t of text.split(' ')) {
+    if (t === 'zzcomazz') { if (words.length) commas.add(words.length - 1); continue; }
+    const value = t in SLANG ? SLANG[t] : t;
+    if (value) words.push(...value.split(' '));
+  }
+  return { text: words.join(' '), tokens: words, original, commas };
 }
 
 /** Coincidencia de frase completa dentro del texto normalizado. */

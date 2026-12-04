@@ -153,3 +153,21 @@ test('Artistas: «música de X» solo junta canciones de X (por ID, no por nombr
   assert(out.length >= 2, 'hay canciones');
   assert(out.every((t) => t.artistIds.includes('jj')), 'todas de José José');
 });
+
+test('Canciones: «Amor Eterno» encuentra la versión de esa artista, no un cover', async () => {
+  await resetState(); await fakeSession();
+  const { findSong } = await import('../js/engine/candidates.js');
+  const T = (id, name, artist, popularity) => ({ id, uri: `spotify:track:${id}`, name, popularity, duration_ms: 1, artists: [{ id: artist, name: artist }], album: { id: 'a', images: [] } });
+  mockFetch((url) => (isApi(url, '/search')
+    ? { body: { tracks: { items: [T('c', 'Amor Eterno', 'Imitador', 90), T('r', 'Amor Eterno - En Vivo', 'Rocío Dúrcal', 60), T('x', 'Amor Prohibido', 'Selena', 99)] } } }
+    : { body: {} }));
+  const song = await findSong('Amor Eterno', 'Rocio Durcal', { tracks: {} });
+  assertEqual(song.id, 'r');
+  const any = await findSong('Amor Eterno', null, { tracks: {} });
+  assertEqual(any.id, 'c', 'sin artista: la más popular con ese título');
+});
+
+test('Nombres: «Banda MS» reconoce «Banda MS de Sergio Lizárraga», pero «Selena» prefiere a Selena', () => {
+  assert(nameSimilarity('Banda MS', 'Banda MS de Sergio Lizárraga') >= 0.85, 'prefijo');
+  assert(nameSimilarity('Selena', 'Selena') > nameSimilarity('Selena', 'Selena Gomez'), 'exacto primero');
+});

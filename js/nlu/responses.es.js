@@ -77,7 +77,8 @@ export function familyNames(families) {
 export const HELP = [
   'Pídeme música como a un amigo. Por ejemplo:',
   '«Pon música de José José y Los Bukis», «algo como Tyler, The Creator pero más tranquilo», «pop para estudiar sin reggaetón», «sorpréndeme», «música para correr».',
-  'Mientras suena: «más tranquilo», «menos triste», «siguiente», «me gusta», «esta no», «no repitas».',
+  'Mientras suena: «más tranquilo», «menos triste», «otra parecida a esta», «más de este artista», «siguiente», «repite», «me gusta», «esta no», «no repitas».',
+  'Canciones: «pon la canción Payaso de Rodeo» o «pon Despacito».',
   'Modos: «tengo pocos datos» (solo descargadas) y «ya tengo wifi» (buscar música nueva).',
   'También: «¿qué sabes de mí?», «mis descargadas», «guarda esta sesión», «ajustes».',
 ];

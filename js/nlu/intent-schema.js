@@ -9,6 +9,7 @@ export function emptyIntent() {
     generosExcluidos: [],          // [{ family, query, label }]
     artistasReferencia: [],        // [{ name, id?, relacion: 'exacto' | 'similar', grupo? }]
     artistasExcluidos: [],         // [{ name, id? }]
+    cancionesPedidas: [],          // [{ titulo, artista?, alternativa? }] («la canción X»)
     moods: [],                     // ['relajado', 'melancolico', ...]
     contexto: null,                // 'estudio', 'ejercicio', ...
     epoca: null,                   // { from: 1980, to: 1989 }

@@ -196,9 +196,11 @@ En modo SOLO DESCARGADAS no se hace la lectura completa (salvo que no haya perfi
 **Ejemplos que entiende:**
 - Artistas concretos: «pon música de José José y Los Bukis», «ponme La Arrolladora», «una de Bad Bunny». Suenan **solo** canciones de esos artistas (se comprueba por su ID de Spotify, no por el nombre).
 - Música parecida: «algo como Mon Laferte», «parecido a Frank Ocean», «al estilo de…».
+- Canciones: «pon la canción Payaso de Rodeo», «ponme la de El Triste», «pon Despacito». Suena primero la que pediste (la original, no un cover) y luego otras en esa onda.
+- Sobre lo que suena: «otra parecida a esta», «más de este artista», «repite la canción».
 - Épocas: «música de los 80», «rock noventero».
 - Pedidos: «algo como Tyler, The Creator pero más tranquilo», «indie melancólico sin ser demasiado lento», «pop para estudiar sin reggaetón», «música para correr», «sorpréndeme», «20 canciones para manejar de noche».
-- Ajustes sobre lo que suena: «más tranquilo», «menos triste», «más cosas nuevas», «sin electrónica», «no repitas».
+- Ajustes sobre lo que suena: «más tranquilo», «menos triste», «más cosas nuevas», «sin electrónica», «sin Peso Pluma», «agrégale salsa», «y también Juan Gabriel», «no repitas».
 - Órdenes: «siguiente», «pausa», «me gusta» (la guarda en tu biblioteca), «esta no» (la salta y la anota), «¿qué suena?», «guarda esta sesión», «ajustes», «ayuda».
 
 **Cómo decide** (`js/engine/`):
@@ -210,6 +212,10 @@ En modo SOLO DESCARGADAS no se hace la lectura completa (salvo que no haya perfi
 4. Elige con diversidad: máximo 2 canciones por artista, y un tope de música nueva según lo que pediste («para estudiar» = sobre todo conocida).
 5. Ordena para que no haya saltos bruscos de energía, tempo o género.
 6. Explica qué entendió y de dónde sale cada canción. Si un artista no da resultados, lo dice en vez de poner cualquier cosa.
+
+**Banco de frases:** `tests/nlu-corpus.js` reúne más de 370 pedidos reales (jerga, faltas de ortografía, listas con comas, mayúsculas, emojis, órdenes) con lo que el DJ debe entender de cada uno. Corre con el resto de pruebas; si cambias el vocabulario, ahí se ve qué se rompe.
+
+**Nombres con un género dentro** («Daft Punk», «Banda MS»): se guardan como tentativos y Spotify decide; si el artista existe, suena él; si no, queda el género.
 
 **Artistas pedidos:** «música de X» o «pon X» pide canciones de X; «como X» pide música parecida. Antes de elegir nada, cada nombre se busca en tu biblioteca y en Spotify. Si el nombre no coincide (por ejemplo, está mal escrito), el DJ responde «¿Quisiste decir…?» con botones para elegir, y no pone otra cosa en su lugar. En SOLO DESCARGADAS solo busca entre tus playlists descargadas.
 

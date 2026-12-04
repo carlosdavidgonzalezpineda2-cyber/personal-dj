@@ -51,12 +51,20 @@ export function mergeIntent(session, intent, profile = null) {
   if (intent.tempo) next.tempo = mergeRange(next.tempo, intent.tempo, 250);
 
   // Géneros: los nuevos sustituyen; las exclusiones se acumulan.
-  if (intent.generosIncluidos.length) next.generosIncluidos = intent.generosIncluidos;
+  // «Agrégale reggaetón»: se suma a lo que había; si no, lo nuevo sustituye.
+  if (intent.generosIncluidos.length) {
+    next.generosIncluidos = intent.agregar ? uniqueBy([...next.generosIncluidos, ...intent.generosIncluidos], (g) => g.query) : intent.generosIncluidos;
+  }
   next.generosExcluidos = uniqueBy([...next.generosExcluidos, ...intent.generosExcluidos], (g) => g.query);
   const excludedQueries = new Set(next.generosExcluidos.map((g) => g.query));
   next.generosIncluidos = next.generosIncluidos.filter((g) => !excludedQueries.has(g.query));
 
-  if (intent.artistasReferencia.length) next.artistasReferencia = intent.artistasReferencia;
+  if (intent.artistasReferencia.length) {
+    next.artistasReferencia = intent.agregar
+      ? uniqueBy([...next.artistasReferencia, ...intent.artistasReferencia], (a) => a.name.toLowerCase())
+      : intent.artistasReferencia;
+  }
+  next.cancionesPedidas = intent.cancionesPedidas ?? [];
   next.artistasExcluidos = uniqueBy([...next.artistasExcluidos, ...intent.artistasExcluidos], (a) => a.name.toLowerCase());
 
   next.moods = [...new Set([...next.moods, ...intent.moods])];

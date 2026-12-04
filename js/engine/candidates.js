@@ -7,7 +7,7 @@
 
 import * as ep from '../spotify/endpoints.js';
 import { normalizeTrack } from '../player/track.js';
-import { simplifyName, nameSimilarity } from '../core/text.js';
+import { simplifyName, nameSimilarity, songTitleSimilarity } from '../core/text.js';
 import { findArtistByName } from '../services/musicbrainz.js';
 import { similarArtists } from '../services/listenbrainz.js';
 import { ErrorCode } from '../core/errors.js';
@@ -81,6 +81,25 @@ export async function resolveArtist(name, raw, { allowSearch = true } = {}) {
   }
   const alternatives = items.map((a) => a.name).filter((n, i, all) => n && all.indexOf(n) === i).slice(0, 3);
   return { status: alternatives.length ? 'fuzzy' : 'none', alternatives };
+}
+
+/**
+ * Busca una canción por título (y artista, si se sabe): primero en tu biblioteca, luego en Spotify.
+ * @returns {Promise<object|null>} la pista normalizada o null si no hay una con ese título
+ */
+export async function findSong(title, artist, raw, { allowSearch = true } = {}) {
+  const fits = (t) => songTitleSimilarity(t.title, title) >= SAME_NAME
+    && (!artist || String(t.artist ?? '').split(',').some((a) => nameSimilarity(a, artist) >= SAME_NAME));
+  const local = Object.values(raw?.tracks ?? {}).find((t) => t.uri && fits(t));
+  if (local) return { ...local, origin: 'song', reason: 'La que pediste' };
+  if (!allowSearch) return null;
+  const q = artist ? `track:"${title}" artist:"${artist}"` : `track:"${title}"`;
+  const res = await soft(() => ep.search(q, { type: 'track', limit: 10 }));
+  const items = (res?.tracks?.items ?? [])
+    .map((item) => ({ item, t: normalizeTrack(item) }))
+    .filter(({ t }) => t?.uri && fits(t))
+    .sort((a, b) => (b.item.popularity ?? 0) - (a.item.popularity ?? 0));
+  return items[0] ? { ...items[0].t, origin: 'song', reason: 'La que pediste' } : null;
 }
 
 /** Canciones DEL artista: las de tu biblioteca y, en BUSCADOR, búsqueda y discografía (por ID, no por nombre). */

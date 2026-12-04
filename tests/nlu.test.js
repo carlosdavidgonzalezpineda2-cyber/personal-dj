@@ -133,3 +133,40 @@ test('Épocas: «música de los 80» y «rock noventero»', () => {
   assertEqual(i.epoca.from, 1990);
   assertEqual(i.generosIncluidos[0].family, 'rock');
 });
+
+// ---------- Banco de frases (tests/nlu-corpus.js) ----------
+import { runCorpus } from './nlu-corpus-check.js';
+
+test('Banco de frases: el intérprete entiende cada pedido como se espera', () => {
+  const failures = runCorpus().filter((r) => r.diffs.length);
+  assert(!failures.length, `${failures.length} frases mal entendidas:\n${failures.slice(0, 8).map((f) => `«${f.text}» → ${f.diffs.join('; ')}`).join('\n')}`);
+});
+
+// ---------- Conversaciones de varios mensajes ----------
+const convo = (msgs) => {
+  let s = null;
+  for (const m of msgs) s = mergeIntent(s, interpret(m, { hasSession: Boolean(s) }));
+  return s;
+};
+
+test('Conversación: «José José» y luego «más tranquilo» sigue siendo José José', () => {
+  const s = convo(['pon música de José José', 'pero más tranquilo']);
+  assertEqual(s.artistasReferencia.map((a) => a.name).join(), 'Jose Jose');
+  assert(s.energia?.max <= 0.5, 'más tranquilo');
+});
+
+test('Conversación: «y también Juan Gabriel» suma, «ahora Luis Miguel» cambia', () => {
+  assertEqual(convo(['pon José José', 'y también Juan Gabriel']).artistasReferencia.map((a) => a.name).join(), 'Jose Jose,Juan Gabriel');
+  assertEqual(convo(['pon José José', 'ahora pon a Luis Miguel']).artistasReferencia.map((a) => a.name).join(), 'Luis Miguel');
+});
+
+test('Conversación: cumbias + «agrégale salsa» + «sin reggaetón» acumula', () => {
+  const s = convo(['pon cumbias', 'agrégale salsa', 'sin reggaetón']);
+  assertEqual(s.generosIncluidos.map((g) => g.query).join(), 'cumbia,salsa');
+  assertEqual(s.generosExcluidos.map((g) => g.query).join(), 'reggaeton');
+});
+
+test('Conversación: una canción pedida no se repite al ajustar', () => {
+  const s = convo(['pon la canción Tusa', 'más tranquilo']);
+  assertEqual(s.cancionesPedidas.length, 0);
+});

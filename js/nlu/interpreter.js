@@ -8,13 +8,43 @@
 import { normalize, hasPhrase, findPhrase } from './normalizer.js';
 import * as L from './lexicon.es.js';
 import { emptyIntent, mergeRange } from './intent-schema.js';
-import { simplifyName } from '../core/text.js';
+import { simplifyName, editDistance } from '../core/text.js';
 
 const byLength = (list) => [...list].sort((a, b) => b.length - a.length);
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const EXCLUDE_MARKERS = byLength(L.EXCLUDE_MARKERS);
-const REFERENCE_MARKERS = byLength(L.REFERENCE_MARKERS);
+const SIMILAR_SET = new Set(L.SIMILAR_MARKERS);
+const MARKERS = byLength([...L.EXACT_MARKERS, ...L.SIMILAR_MARKERS, ...L.EXCLUDE_NAME_MARKERS])
+  .filter((m, i, all) => all.indexOf(m) === i)
+  .map((m) => ({ m, relation: L.EXCLUDE_NAME_MARKERS.includes(m) ? 'excluir' : SIMILAR_SET.has(m) ? 'similar' : 'exacto' }));
 
 const GENRE_PATTERNS = L.GENRES.flatMap((g) => g.patterns.map((p) => ({ p, g }))).sort((a, b) => b.p.length - a.p.length);
+
+// Frases que describen música (no nombres): ánimo, contexto, época, tempo, novedad, adjetivos.
+const DESCRIPTIVE = byLength([
+  ...L.MOODS.flatMap((m) => m.patterns), ...L.CONTEXTS.flatMap((c) => c.patterns), ...L.ERAS.flatMap((e) => e.patterns),
+  ...L.TEMPO.flatMap((t) => t.patterns), ...L.DISCOVER, ...L.KNOWN, ...L.SURPRISE, ...L.VOCAB_EXTRA,
+]);
+
+// Palabras del vocabulario (una sola palabra, 6+ letras) para corregir faltas de ortografía.
+const VOCAB_WORDS = [...new Set([...GENRE_PATTERNS.map((x) => x.p), ...DESCRIPTIVE].filter((p) => !p.includes(' ') && p.length >= 6))];
+const PROTECTING = new Set(['a', 'de', 'como', 'tipo', 'onda', 'estilo', 'pon', 'ponme', 'reproduce', 'toca', 'tocame', 'escuchar', 'oir', 'y', 'e', 'menos', 'sin', 'puro', 'puras']);
+
+/** «tranqilo» → «tranquilo», «elecktronica» → «electronica». No toca palabras que siguen a «de», «a», «pon»… (pueden ser nombres). */
+function fixTypos(text) {
+  const words = text.split(' ');
+  return words.map((w, i) => {
+    if (w.length < 6 || /\d/.test(w) || VOCAB_WORDS.includes(w) || PROTECTING.has(words[i - 1])) return w;
+    const limit = w.length >= 9 ? 2 : 1;
+    let best = null;
+    for (const v of VOCAB_WORDS) {
+      if (Math.abs(v.length - w.length) > limit) continue;
+      const d = editDistance(w, v);
+      if (d <= limit && (!best || d < best.d)) best = { v, d };
+    }
+    return best ? best.v : w;
+  }).join(' ');
+}
 
 function applySet(intent, set) {
   if (set.energy) intent.energia = mergeRange(intent.energia, set.energy);
@@ -32,28 +62,26 @@ function findGenres(text) {
   const found = [];
   const taken = [];
   for (const { p, g } of GENRE_PATTERNS) {
-    let from = 0;
-    while (from < text.length) {
-      const re = new RegExp(`(^| )${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( |$)`, 'g');
-      re.lastIndex = from;
-      const m = re.exec(text);
-      if (!m) break;
+    const re = new RegExp(`(^| )${escape(p)}(?= |$)`, 'g');
+    let m;
+    while ((m = re.exec(text))) {
       const start = m.index + m[1].length;
       const end = start + p.length;
       if (!taken.some(([s, e]) => start < e && end > s)) {
         found.push({ g, p, start, end });
         taken.push([start, end]);
       }
-      from = end;
     }
   }
   return found.sort((a, b) => a.start - b.start);
 }
 
-/** ¿Hay una marca de exclusión justo antes de la posición? («sin reggaeton», «nada de electronica») */
+/** ¿Hay una marca de exclusión justo antes de la posición? («sin reggaeton», «nada de canciones tristes») */
 function excludedAt(text, start) {
-  const before = text.slice(0, start).trim().split(' ').slice(-4).join(' ');
-  return EXCLUDE_MARKERS.some((m) => new RegExp(`(^| )${m}( (el|la|los|las|nada de|de))?$`).test(before));
+  const before = text.slice(0, start).trim().split(' ').slice(-5).join(' ');
+  // «sin corridos ni reggaetón»: «ni» sigue la exclusión de antes.
+  if (/(^| )ni$/.test(before)) return /(^| )(sin|nada de|no quiero|ya no quiero|menos|excepto|cero|evita|no pongas|no me pongas)( |$)/.test(text.slice(0, start));
+  return EXCLUDE_MARKERS.some((m) => new RegExp(`(^| )${m}( (el|la|los|las|nada de|de|a))?( (canciones|cancion|musica|cosas|algo|nada))?$`).test(before));
 }
 
 /** Artistas conocidos (de tu perfil) mencionados por nombre. */
@@ -72,52 +100,138 @@ function findKnownArtists(text, knownArtists) {
     .filter((h, i, all) => !all.slice(0, i).some((o) => h.start < o.end && h.end > o.start));
 }
 
-const SIMILAR_SET = new Set(L.SIMILAR_MARKERS);
+/** ¿El texto empieza con una frase descriptiva («de los 90», «romantico», «para dormir»)? */
+const startsDescriptive = (rest) => DESCRIPTIVE.some((p) => rest === p || rest.startsWith(`${p} `));
 
-/** Palabras de un nombre o lista de nombres a partir de una posición, hasta una palabra de corte. */
+/**
+ * Palabras de un nombre (o lista de nombres) desde una posición.
+ * Corta en palabras como «pero» o «para», y donde empieza una descripción:
+ * «Luis Miguel de los 90» → «luis miguel», «José José romántico» → «jose jose».
+ */
 function collectNames(words) {
   const out = [];
-  for (const w of words) {
-    if (L.STOP_WORDS.has(w) || out.length >= 10) break;
+  for (let i = 0; i < words.length; i += 1) {
+    const w = words[i];
+    if (L.STOP_WORDS.has(w) || out.length >= 12) break;
+    if (out.length && !L.LIST_JOINERS.has(out.at(-1)) && startsDescriptive(words.slice(i).join(' '))) break;
     out.push(w);
   }
-  while (out.length && L.LIST_JOINERS.has(out.at(-1))) out.pop();
-  return out.join(' ');
+  while (out.length && (L.LIST_JOINERS.has(out.at(-1)) || out.at(-1) === 'a')) out.pop();
+  return out;
 }
 
-/** Texto después de «de», «como», «parecido a»… con su relación: exacto o similar. */
-function referencePhrases(text) {
+const wordIndexAt = (text, start) => (start ? text.slice(0, start).trim().split(' ').length : 0);
+
+/** Frases tras «de», «como», «sin»… con su relación (exacto, similar, excluir). */
+function markerPhrases(text) {
   const phrases = [];
-  for (const marker of REFERENCE_MARKERS) {
-    const re = new RegExp(`(^| )${marker} `, 'g');
-    let m;
-    while ((m = re.exec(text))) {
-      const start = m.index + m[0].length;
-      const phrase = collectNames(text.slice(start).split(' '));
-      if (phrase) phrases.push({ phrase, start, relation: SIMILAR_SET.has(marker) ? 'similar' : 'exacto' });
+  for (const { m, relation } of MARKERS) {
+    const re = new RegExp(`(^| )${escape(m)} `, 'g');
+    let match;
+    while ((match = re.exec(text))) {
+      const start = match.index + match[0].length;
+      const words = collectNames(text.slice(start).split(' '));
+      if (words.length) phrases.push({ start, end: start + words.join(' ').length, words, relation });
+      re.lastIndex = start - 1;
     }
   }
-  // Si dos marcadores capturan lo mismo («pon música de X» y «música de X»), se queda uno.
-  return phrases.filter((p, i) => phrases.findIndex((q) => q.start === p.start) === i);
+  return phrases;
 }
 
-/** ¿Es vocabulario musical y no un nombre? («los 80», «algo tranquilo», «lo de siempre») */
-function isVocabulary(phrase) {
-  return Boolean(findGenres(phrase).length)
-    || L.MOODS.some((m) => m.patterns.some((p) => hasPhrase(phrase, p)))
-    || L.CONTEXTS.some((c) => c.patterns.some((p) => hasPhrase(phrase, p)))
-    || L.ERAS.some((e) => e.patterns.some((p) => hasPhrase(phrase, p)))
-    || [...L.DISCOVER, ...L.KNOWN, ...L.SURPRISE].some((p) => hasPhrase(phrase, p))
-    || /^(los |las )?\d{2,4}s?$/.test(phrase)
-    || L.NOT_A_NAME.test(phrase);
+/** Quita frases que contienen el inicio de otra más precisa: «quiero escuchar [a juan gabriel]» ⊃ «escuchar a [juan gabriel]». */
+function keepInnermost(phrases) {
+  const unique = phrases.filter((p, i) => phrases.findIndex((q) => q.start === p.start) === i);
+  return unique.filter((a) => !unique.some((b) => b !== a && b.start > a.start && b.start < a.end));
 }
 
-/** «los vaguens y jose jose» → ['los vaguens', 'jose jose'] (se guarda también la frase entera). */
-function splitNames(phrase) {
-  return phrase.split(/ (?:y|e) /).map((p) => p.trim()).filter(Boolean);
+/** Separa una lista: «caifanes, mana y heroes del silencio» → tres nombres. */
+function splitNames(words, firstIndex, commas) {
+  const names = [];
+  let current = [];
+  words.forEach((w, i) => {
+    if (L.LIST_JOINERS.has(w) && current.length) { names.push(current); current = []; return; }
+    if (L.LIST_JOINERS.has(w)) return;
+    if (w === 'a' && !current.length) return; // «y luego a Siddhartha»
+    current.push(w);
+    if (commas.has(firstIndex + i)) { names.push(current); current = []; }
+  });
+  if (current.length) names.push(current);
+  return names.map((n) => n.join(' ')).filter(Boolean);
 }
 
-const titleCase = (s) => s.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+/**
+ * ¿Qué es esta frase? 'vocab' (describe música), 'name' (un nombre),
+ * o 'tentative' (nombre con un género dentro: «Daft Punk», «Banda MS»; Spotify decide).
+ */
+function classifyName(name) {
+  if (L.NOT_A_NAME.test(name)) return { kind: 'vocab' };
+  const words = name.split(' ');
+  const covered = new Array(words.length).fill(false);
+  const cover = (start, len) => {
+    const first = wordIndexAt(name, start);
+    for (let k = 0; k < len; k += 1) covered[first + k] = true;
+  };
+  const genres = findGenres(name);
+  for (const g of genres) cover(g.start, g.p.split(' ').length);
+  for (const p of DESCRIPTIVE) {
+    const at = findPhrase(name, p);
+    if (at >= 0) cover(at, p.split(' ').length);
+  }
+  words.forEach((w, i) => { if (L.FILLER_WORDS.has(w) || /^\d+s?$/.test(w)) covered[i] = true; });
+  const residueIdx = words.map((_, i) => i).filter((i) => !covered[i]);
+  if (!residueIdx.length) return { kind: 'vocab' };
+  if (!genres.length) return { kind: 'name' };
+  // El género va al final («José José boleros»): se puede probar el nombre sin él.
+  const lastGenre = genres.at(-1);
+  const prefix = lastGenre.end === name.length && genres.length === 1 ? name.slice(0, lastGenre.start).trim() : null;
+  return { kind: 'tentative', genres: genres.map((g) => g.g.query), residue: prefix && classifyName(prefix).kind === 'name' ? prefix : null };
+}
+
+/** Canciones pedidas: «la canción Payaso de Rodeo», «la de El Triste». */
+function songPhrases(text) {
+  const out = [];
+  for (const m of byLength(L.SONG_MARKERS)) {
+    const re = new RegExp(`(^| )${escape(m)} `, 'g');
+    let match;
+    while ((match = re.exec(text))) {
+      const start = match.index + match[0].length;
+      const rest = text.slice(start);
+      if (L.NOT_A_SONG.test(rest) && !/^(el|la|los|las) \S/.test(rest)) continue;
+      if (/^de /.test(rest)) continue; // «la canción de Bad Bunny» es un artista
+      const words = [];
+      const all = rest.split(' ');
+      for (let i = 0; i < all.length; i += 1) {
+        if (L.SONG_STOP.has(all[i]) || words.length >= 10) break;
+        if (words.length && /^(para|por favor|de los \d)/.test(all.slice(i).join(' ')) && startsDescriptive(all.slice(i + 1).join(' '))) break;
+        if (words.length && all[i] === 'por' && all[i + 1] === 'favor') break;
+        words.push(all[i]);
+      }
+      if (!words.length || out.some((o) => o.start <= start && start < o.end)) continue;
+      out.push({ start: match.index + match[1].length, end: start + words.join(' ').length, title: words.join(' ') });
+    }
+  }
+  return out;
+}
+
+const titleCase = (s) => s.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
+
+/** Quita relleno al principio y al final: «oye dj siguiente por favor» → «siguiente». */
+function core(text) {
+  return text.replace(L.LEAD_FILLERS, '').replace(L.TRAIL_FILLERS, '').trim();
+}
+
+/** Modo: si dos frases se pisan («no tengo wifi» contiene «tengo wifi»), gana la más larga. */
+function detectMode(text) {
+  const hits = [];
+  for (const [mode, list] of [['ahorro', L.MODE_AHORRO], ['buscador', L.MODE_BUSCADOR]]) {
+    for (const p of list) {
+      const at = findPhrase(text, p);
+      if (at >= 0) hits.push({ mode, start: at, end: at + p.length });
+    }
+  }
+  const kept = hits.filter((h) => !hits.some((o) => o !== h && o.start <= h.start && o.end >= h.end && (o.end - o.start) > (h.end - h.start)));
+  return kept.sort((a, b) => a.start - b.start).at(-1)?.mode ?? null;
+}
 
 /**
  * @param {string} input
@@ -125,17 +239,23 @@ const titleCase = (s) => s.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
  */
 export function interpret(input, { knownArtists = [], hasSession = false } = {}) {
   const intent = emptyIntent();
-  const { text, original } = normalize(input);
+  intent.cancionesPedidas = [];
+  const norm = normalize(input);
+  const { original, commas } = norm;
   intent.texto = original;
-  if (!text) { intent.operacion = 'aclarar'; return intent; }
+  if (!norm.text) { intent.operacion = 'aclarar'; return intent; }
+  // Las faltas solo se corrigen si no cambian el número de palabras (las comas dependen de ello).
+  const fixed = fixTypos(norm.text);
+  const text = fixed.split(' ').length === norm.text.split(' ').length ? fixed : norm.text;
+  const bare = core(text);
 
   // 1. Cambio de modo (puede venir junto a un pedido: «ya tengo wifi, busca música nueva»).
-  if (L.MODE_AHORRO.some((p) => hasPhrase(text, p))) { intent.modo = 'ahorro'; intent.reconocido.push('modo ahorro'); }
-  if (L.MODE_BUSCADOR.some((p) => hasPhrase(text, p))) { intent.modo = 'buscador'; intent.reconocido.push('modo buscador'); }
+  intent.modo = detectMode(text);
+  if (intent.modo) intent.reconocido.push(`modo ${intent.modo}`);
 
   // 2. Órdenes directas («siguiente», «me gusta», «qué sabes de mí»).
   for (const { command, regex } of L.COMMANDS) {
-    if (regex.test(text)) {
+    if (regex.test(bare) || regex.test(text)) {
       if (command === 'noRepeat') { intent.evitarRepetidas = true; intent.reconocido.push('sin repetir'); continue; }
       intent.operacion = 'comando';
       intent.comando = command;
@@ -160,42 +280,97 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
     signals += 1;
   }
 
-  // 4. Artistas: primero los que ya están en tu perfil, luego frases tipo «como X».
-  const takenRanges = genreHits.map((h) => [h.start, h.end]);
+  // 4. Artistas de tu perfil mencionados por nombre.
+  const takenRanges = [];
   for (const hit of findKnownArtists(text, knownArtists)) {
     const before = text.slice(0, hit.start).trim().split(' ').slice(-3).join(' ');
     const relation = L.SIMILAR_MARKERS.some((m) => new RegExp(`(^| )${m}$`).test(before)) ? 'similar' : 'exacto';
     const ref = { name: hit.artist.name, id: hit.artist.id, relacion: relation };
-    if (excludedAt(text, hit.start)) intent.artistasExcluidos.push(ref);
+    if (excludedAt(text, hit.start)) intent.artistasExcluidos.push({ name: ref.name, id: ref.id });
     else intent.artistasReferencia.push(ref);
     takenRanges.push([hit.start, hit.end]);
     intent.reconocido.push(hit.artist.name);
     signals += 1;
   }
-  const addReference = (name, relation, group, excluded) => {
+
+  // 5. Canciones concretas.
+  for (const song of songPhrases(text)) {
+    if (takenRanges.some(([s, e]) => song.start < e && song.end > s)) continue;
+    const split = song.title.lastIndexOf(' de ');
+    intent.cancionesPedidas.push({
+      titulo: titleCase(song.title),
+      ...(split > 0 ? { alternativa: { titulo: titleCase(song.title.slice(0, split)), artista: titleCase(song.title.slice(split + 4)) } } : {}),
+    });
+    takenRanges.push([song.start, song.end]);
+    intent.reconocido.push(`«${titleCase(song.title)}»`);
+    signals += 1;
+  }
+
+  // 6. Artistas por frase: «música de X», «como X», «sin X», «cumbias de X», «pon X».
+  let phrases = markerPhrases(text);
+  for (const hit of genreHits) {
+    if (text.slice(hit.end, hit.end + 4) !== ' de ') continue;
+    const start = hit.end + 4;
+    const words = collectNames(text.slice(start).split(' '));
+    if (words.length) phrases.push({ start, end: start + words.join(' ').length, words, relation: excludedAt(text, hit.start) ? 'excluir' : 'exacto' });
+  }
+  const offset = text.length - text.replace(L.LEAD_FILLERS, '').length;
+  const verb = L.PLAY_VERB.exec(text.slice(offset));
+  if (verb && !phrases.some((p) => p.relation !== 'excluir') && !intent.cancionesPedidas.length) {
+    const start = offset + verb[0].length;
+    const words = collectNames(text.slice(start).split(' '));
+    if (words.length) phrases.push({ start, end: start + words.join(' ').length, words, relation: 'exacto' });
+  }
+  phrases = keepInnermost(phrases);
+
+  const addReference = (name, relation, extra) => {
+    const excluded = relation === 'excluir';
     const target = excluded ? intent.artistasExcluidos : intent.artistasReferencia;
     const pretty = titleCase(name);
-    if (target.some((a) => simplifyName(a.name) === simplifyName(pretty))) return;
-    target.push({ name: pretty, relacion: relation, ...(group && group !== name ? { grupo: titleCase(group) } : {}) });
-    intent.reconocido.push(pretty);
+    if ([...intent.artistasReferencia, ...intent.artistasExcluidos].some((a) => simplifyName(a.name) === simplifyName(pretty))) return;
+    target.push(excluded ? { name: pretty } : { name: pretty, relacion: relation, ...extra });
+    intent.reconocido.push(excluded ? `sin ${pretty}` : pretty);
     signals += 1;
   };
 
-  const phrases = referencePhrases(text);
-  // «pon José José», «ponme Los Bukis»: un verbo de pedir seguido de un nombre, sin marcador.
-  const verb = L.PLAY_VERB.exec(text);
-  if (verb && !phrases.length) {
-    const rest = collectNames(text.slice(verb[0].length).split(' '));
-    if (rest) phrases.push({ phrase: rest, start: verb[0].length, relation: 'exacto' });
+  for (const phrase of phrases) {
+    if (takenRanges.some(([s, e]) => phrase.start < e && phrase.end > s)) continue;
+    const names = splitNames(phrase.words, wordIndexAt(text, phrase.start), commas);
+    const group = names.length > 1 ? phrase.words.filter((w) => w !== 'a').join(' ') : null;
+    let used = false;
+    for (const name of names) {
+      const kind = classifyName(name);
+      if (kind.kind === 'vocab') continue;
+      if (kind.kind === 'tentative' && phrase.relation === 'excluir') continue;
+      const extra = {};
+      if (group) extra.grupo = titleCase(group);
+      if (kind.kind === 'tentative') Object.assign(extra, { tentativo: true, generos: kind.genres, ...(kind.residue ? { residuo: titleCase(kind.residue) } : {}) });
+      // «Amor Eterno de Rocío Dúrcal»: si no existe ese artista, puede ser una canción de otro.
+      const split = name.lastIndexOf(' de ');
+      if (phrase.relation === 'exacto' && kind.kind === 'name' && split > 0) {
+        extra.posibleCancion = { titulo: titleCase(name.slice(0, split)), artista: titleCase(name.slice(split + 4)) };
+      }
+      addReference(name, phrase.relation, extra);
+      used = true;
+    }
+    if (used) takenRanges.push([phrase.start, phrase.end]);
   }
-  for (const { phrase, start, relation } of phrases) {
-    const overlaps = takenRanges.some(([s, e]) => start < e && start + phrase.length > s);
-    if (overlaps) continue;
-    const names = splitNames(phrase).filter((n) => !isVocabulary(n));
-    if (!names.length || isVocabulary(phrase) && names.length === 1 && names[0] === phrase) continue;
-    const excluded = excludedAt(text, start);
-    for (const name of names) addReference(name, relation, names.length > 1 ? phrase : null, excluded);
-    takenRanges.push([start, start + phrase.length]);
+
+  // Solo un nombre, sin verbo: «José José», «Los Bukis y Bronco». Spotify confirma si existe.
+  if (!verb && !phrases.length && !intent.artistasReferencia.length && !intent.cancionesPedidas.length && !intent.modo
+    && !genreHits.length && !L.CHITCHAT.test(bare) && bare.split(' ').length <= 8) {
+    const words = collectNames(bare.split(' '));
+    const names = words.length === bare.split(' ').length ? splitNames(words, offset ? wordIndexAt(text, offset) : 0, commas) : [];
+    for (const name of names) {
+      if (classifyName(name).kind === 'name') addReference(name, 'exacto', { tentativo: true, generos: [], ...(names.length > 1 ? { grupo: titleCase(words.join(' ')) } : {}) });
+    }
+  }
+
+  // «pon Sin Bandera»: un verbo seguido de «sin» y un nombre, sin nada más que pedir, es un nombre de artista.
+  if (verb && !intent.artistasReferencia.length && !intent.generosIncluidos.length && intent.artistasExcluidos.length === 1
+    && text.slice(offset + verb[0].length).startsWith('sin ')) {
+    const [only] = intent.artistasExcluidos.splice(0, 1);
+    intent.artistasReferencia.push({ name: `Sin ${only.name}`, relacion: 'exacto', tentativo: true, generos: [] });
   }
 
   // Épocas: «música de los 80», «rock noventero».
@@ -208,12 +383,13 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
     }
   }
 
-  // 5. Mood, contexto y tempo. Mood y género son dimensiones distintas: se combinan.
+  // 7. Mood, contexto y tempo. Mood y género son dimensiones distintas: se combinan.
   const hasMore = L.MORE.some((p) => hasPhrase(text, p));
   const hasLess = L.LESS.some((p) => hasPhrase(text, p));
+  const inName = (at) => takenRanges.some(([s, e]) => at >= s && at < e);
   for (const mood of L.MOODS) {
     const at = mood.patterns.map((p) => findPhrase(text, p)).find((i) => i >= 0);
-    if (at == null || at < 0) continue;
+    if (at == null || at < 0 || inName(at)) continue;
     if (excludedAt(text, at)) continue; // «sin tristeza» no pide tristeza
     intent.moods.push(mood.key);
     applySet(intent, mood.set);
@@ -221,14 +397,14 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
     signals += 1;
   }
   for (const ctx of L.CONTEXTS) {
-    if (ctx.patterns.some((p) => hasPhrase(text, p))) {
-      // «manejar de noche» ya incluye «de noche»: no se aplica dos veces.
-      if (intent.contexto && ['noche', 'manejar'].includes(ctx.key) && intent.contexto === 'noche_manejando') continue;
-      if (!intent.contexto) intent.contexto = ctx.key;
-      applySet(intent, ctx.set);
-      intent.reconocido.push(ctx.label);
-      signals += 1;
-    }
+    const at = ctx.patterns.map((p) => findPhrase(text, p)).find((i) => i >= 0);
+    if (at == null || at < 0 || inName(at)) continue;
+    // «manejar de noche» ya incluye «de noche»: no se aplica dos veces.
+    if (intent.contexto && ['noche', 'manejar'].includes(ctx.key) && intent.contexto === 'noche_manejando') continue;
+    if (!intent.contexto) intent.contexto = ctx.key;
+    applySet(intent, ctx.set);
+    intent.reconocido.push(ctx.label);
+    signals += 1;
   }
   if (L.NOT_TOO_SLOW.test(text)) {
     intent.energia = mergeRange(intent.energia, { min: 0.45 });
@@ -249,19 +425,21 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
     }
   }
 
-  // 6. Novedad y sorpresa.
+  // 8. Novedad y sorpresa.
   if (L.DISCOVER.some((p) => hasPhrase(text, p))) { intent.novedad = 0.85; intent.preferencia = 'desconocida'; intent.reconocido.push('descubrir'); signals += 1; }
   if (L.KNOWN.some((p) => hasPhrase(text, p))) { intent.novedad = 0.1; intent.preferencia = 'conocida'; intent.reconocido.push('conocidas'); signals += 1; }
   if (L.SURPRISE.some((p) => hasPhrase(text, p))) { intent.sorpresa = true; intent.novedad ??= 0.6; intent.reconocido.push('sorpresa'); signals += 1; }
 
-  // 7. Cantidad.
-  const count = L.COUNT.exec(text);
+  // 9. Cantidad («10 canciones», «diez canciones») y duración.
+  const withDigits = text.replace(/\b([a-z]+) (canciones|cancion|temas|rolas)\b/g, (m, w, unit) => (L.NUMBER_WORDS[w] ? `${L.NUMBER_WORDS[w]} ${unit}` : m));
+  const count = L.COUNT.exec(withDigits);
   if (count) intent.cantidad = Math.min(50, Number(count[1]));
   const duration = L.DURATION.exec(text);
   if (duration) intent.duracionMin = duration[1] ? Number(duration[1]) : duration[2] === 'media' ? 30 : duration[3] ? Number(duration[3]) * 60 : 60;
 
-  // 8. ¿Modifica la sesión actual? («pero más tranquilo», «menos triste», «sin reggaetón»)
-  const startsAsModifier = L.MODIFY_STARTERS.some((p) => text === p || text.startsWith(`${p} `));
+  // 10. ¿Modifica la sesión actual? («pero más tranquilo», «menos triste», «sin reggaetón», «agrégale salsa»)
+  const startsAsModifier = L.MODIFY_STARTERS.some((p) => bare === p || bare.startsWith(`${p} `));
+  const adds = L.ADD_STARTERS.some((p) => bare === p || bare.startsWith(`${p} `));
   if (hasSession && (hasMore || hasLess)) {
     for (const mod of L.MODIFIERS) {
       if (!mod.patterns.some((p) => hasPhrase(text, p))) continue;
@@ -270,16 +448,19 @@ export function interpret(input, { knownArtists = [], hasSession = false } = {})
       signals += 1;
     }
   }
-  const onlyAdjustments = !intent.generosIncluidos.length && !intent.artistasReferencia.length && !intent.contexto;
-  if (hasSession && (Object.keys(intent.deltas).length || (startsAsModifier && onlyAdjustments) || (onlyAdjustments && (intent.generosExcluidos.length || intent.artistasExcluidos.length || intent.evitarRepetidas)))) {
+  const onlyAdjustments = !intent.generosIncluidos.length && !intent.artistasReferencia.length && !intent.contexto && !intent.cancionesPedidas.length;
+  if (hasSession && adds && (intent.generosIncluidos.length || intent.artistasReferencia.length)) {
+    intent.operacion = 'modificar';
+    intent.agregar = true;
+  } else if (hasSession && (Object.keys(intent.deltas).length || (startsAsModifier && onlyAdjustments) || (onlyAdjustments && (intent.generosExcluidos.length || intent.artistasExcluidos.length || intent.evitarRepetidas)))) {
     intent.operacion = 'modificar';
     // En una modificación, «más tranquilo» se expresa como delta, no como rango absoluto.
     if (Object.keys(intent.deltas).length) { intent.energia = null; intent.valencia = null; intent.bailabilidad = null; }
   }
 
-  // 9. Confianza y preguntas.
+  // 11. Confianza y preguntas.
   intent.confianza = Math.min(1, signals / 2);
-  const askedForMusic = /\b(pon|ponme|reproduce|quiero|algo|musica|canciones|playlist|escuchar|toca|tocame)\b/.test(text);
+  const askedForMusic = /\b(pon|ponme|ponle|reproduce|quiero|algo|musica|canciones|playlist|escuchar|toca|tocame)\b/.test(text);
   if (!signals && intent.operacion === 'nueva' && !intent.modo && !intent.evitarRepetidas) {
     intent.operacion = askedForMusic ? 'nueva' : 'aclarar';
     intent.confianza = askedForMusic ? 0.3 : 0;
