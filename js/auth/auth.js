@@ -13,6 +13,8 @@ import { tokenStore } from './token-store.js';
 import { AppError, ErrorCode } from '../core/errors.js';
 import { createLogger } from '../core/logger.js';
 import { emit } from '../core/event-bus.js';
+import { db } from '../storage/db.js';
+import { cache } from '../storage/cache.js';
 
 const log = createLogger('auth');
 const PENDING_KEY = 'pdj_pkce_pending';
@@ -72,7 +74,7 @@ export async function handleCallback(url = window.location.href) {
   await saveTokens(tokens);
   log.info('Sesión iniciada');
   emit('auth:changed', { signedIn: true });
-  return pending.returnTo;
+  return sanitizeReturnTo(pending.returnTo); // se valida otra vez: sessionStorage se puede manipular
 }
 
 export async function getAccessToken() {
@@ -81,32 +83,60 @@ export async function getAccessToken() {
   return refreshAccessToken();
 }
 
-export function refreshAccessToken() {
+// force: el token actual fue rechazado (401) aunque no haya caducado según el reloj.
+export function refreshAccessToken({ force = false } = {}) {
+  if (force) tokenStore.clearAccessToken();
   if (!refreshInFlight) {
     refreshInFlight = doRefresh().finally(() => { refreshInFlight = null; });
   }
   return refreshInFlight;
 }
 
-async function doRefresh() {
-  const refreshToken = await tokenStore.getRefreshToken();
-  if (!refreshToken) throw new AppError(ErrorCode.AUTH_REQUIRED, 'No hay sesión guardada');
-  try {
-    const tokens = await tokenRequest({
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-      client_id: config.clientId,
-    }, ErrorCode.AUTH_REFRESH_FAILED);
-    await saveTokens(tokens, refreshToken);
-    return tokens.access_token;
-  } catch (error) {
-    // invalid_grant = el refresh token ya no sirve: se borra la sesión.
-    if (error.code === ErrorCode.AUTH_REFRESH_FAILED && error.detail === 'invalid_grant') {
-      await tokenStore.clearAll();
-      emit('auth:changed', { signedIn: false, reason: 'expired' });
+// Spotify puede rotar el refresh token en cada renovación. Si dos pestañas (o la app
+// instalada y el navegador) renovaran a la vez, una usaría un token ya gastado y
+// cerraría la sesión. Por eso la renovación se hace bajo un bloqueo compartido
+// (Web Locks) y se relee el refresh token dentro del bloqueo.
+function withRefreshLock(task) {
+  if (navigator.locks?.request) return navigator.locks.request('pdj-token-refresh', task);
+  return task();
+}
+
+function doRefresh() {
+  return withRefreshLock(async () => {
+    // Otra llamada de esta misma pestaña pudo renovar mientras esperábamos el bloqueo.
+    const fresh = tokenStore.getAccessToken(config.tokenRefreshMarginMs);
+    if (fresh) return fresh;
+
+    const refreshToken = await tokenStore.getRefreshToken();
+    if (!refreshToken) throw new AppError(ErrorCode.AUTH_REQUIRED, 'No hay sesión guardada');
+    try {
+      const tokens = await tokenRequest({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: config.clientId,
+      }, ErrorCode.AUTH_REFRESH_FAILED);
+      await saveTokens(tokens, refreshToken);
+      return tokens.access_token;
+    } catch (error) {
+      if (error.code === ErrorCode.AUTH_REFRESH_FAILED && error.detail === 'invalid_grant') {
+        // Si otra pestaña ya guardó un refresh token nuevo, no se cierra la sesión: se reintenta.
+        const current = await tokenStore.getRefreshToken();
+        if (current && current !== refreshToken) {
+          const tokens = await tokenRequest({
+            grant_type: 'refresh_token',
+            refresh_token: current,
+            client_id: config.clientId,
+          }, ErrorCode.AUTH_REFRESH_FAILED);
+          await saveTokens(tokens, current);
+          return tokens.access_token;
+        }
+        // invalid_grant de verdad: la sesión ya no sirve.
+        await tokenStore.clearAll();
+        emit('auth:changed', { signedIn: false, reason: 'expired' });
+      }
+      throw error;
     }
-    throw error;
-  }
+  });
 }
 
 export async function restoreSession() {
@@ -123,13 +153,26 @@ export async function hasStoredSession() {
   return Boolean(tokenStore.getAccessToken() || await tokenStore.getRefreshToken());
 }
 
+// Cerrar sesión borra también los datos de música guardados de esa cuenta.
+// Las preferencias de la app (localStorage) se conservan.
 export async function logout() {
   await tokenStore.clearAll();
+  await cache.clear(); // memoria e IndexedDB
+  for (const store of ['profile', 'history']) {
+    try { await db.clear(store); } catch { /* nada que borrar */ }
+  }
   emit('auth:changed', { signedIn: false, reason: 'logout' });
 }
 
 export function grantedScopes() {
   return tokenStore.getGrantedScopes();
+}
+
+/** Permisos que la app pide y Spotify no concedió (p. ej. tras añadir uno nuevo). */
+export async function missingScopes() {
+  const granted = new Set(await tokenStore.getGrantedScopes());
+  if (!granted.size) return []; // sin registro de permisos: no se puede saber
+  return config.scopes.filter((scope) => !granted.has(scope));
 }
 
 // ---------- internos ----------

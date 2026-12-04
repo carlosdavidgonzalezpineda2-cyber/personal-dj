@@ -6,11 +6,17 @@
 //   history  → reproducciones y valoraciones dentro de la app (fase 6+)
 // Para añadir almacenes en el futuro: subir DB_VERSION y crearlos en onupgradeneeded.
 
-const DB_NAME = 'personal-dj';
+let DB_NAME = 'personal-dj';
 const DB_VERSION = 1;
 const STORES = ['kv', 'cache', 'profile', 'history'];
 
 let dbPromise = null;
+
+// Solo para las pruebas: usar otra base de datos y no tocar la de la app.
+export function useDatabase(name) {
+  DB_NAME = name;
+  dbPromise = null;
+}
 
 function open() {
   if (dbPromise) return dbPromise;

@@ -25,6 +25,10 @@ export const ErrorCode = Object.freeze({
   SPOTIFY_UNAVAILABLE: 'spotify_unavailable',
   BAD_REQUEST: 'bad_request',
   NOT_PREMIUM: 'not_premium',
+  TIMEOUT: 'timeout',
+  MODE_BLOCKED: 'mode_blocked',
+  BUDGET_EXCEEDED: 'budget_exceeded',
+  MISSING_SCOPES: 'missing_scopes',
   UNKNOWN: 'unknown',
 });
 
@@ -42,6 +46,10 @@ const USER_MESSAGES = {
   spotify_unavailable: 'Spotify no responde ahora. Inténtalo en un momento.',
   bad_request: 'Spotify rechazó la petición por un dato inválido.',
   not_premium: 'El reproductor del navegador necesita Spotify Premium completo.',
+  timeout: 'El servicio tardó demasiado en responder. Inténtalo de nuevo.',
+  mode_blocked: 'Estás en modo SOLO DESCARGADAS: no busco música nueva para no gastar datos.',
+  budget_exceeded: 'Llegué al límite de búsquedas de esta sesión para cuidar la cuota de Spotify. Usaré lo que ya tengo.',
+  missing_scopes: 'Faltan permisos de Spotify. Desconecta y vuelve a conectar tu cuenta.',
   unknown: 'Algo falló al hablar con Spotify.',
 };
 

@@ -7,8 +7,10 @@ import { getState, setState } from './core/store.js';
 import { on } from './core/event-bus.js';
 import { userMessage } from './core/errors.js';
 import { createLogger } from './core/logger.js';
-import { login, logout, restoreSession } from './auth/auth.js';
-import { api } from './spotify/api-client.js';
+import { login, logout, restoreSession, missingScopes } from './auth/auth.js';
+import { getMe } from './spotify/endpoints.js';
+import { quota } from './spotify/quota.js';
+import { cache } from './storage/cache.js';
 import { initChatView, pushMessage } from './ui/chat-view.js';
 import { initPlayerBar } from './ui/player-bar.js';
 import { initModeBadge } from './ui/mode-badge.js';
@@ -90,11 +92,28 @@ if (isDemo) {
 // ---------- Sesión con Spotify ----------
 async function loadUser() {
   try {
-    const { data } = await api.get('/me');
-    setState('auth', { status: 'signed-in', user: { id: data?.id, name: data?.display_name || data?.id } });
+    const me = await getMe();
+    // `product` volvió a aparecer en /me (diagnóstico del 4 dic 2026); si falta, no se asume nada.
+    setState('auth', {
+      status: 'signed-in',
+      user: { id: me?.id, name: me?.display_name || me?.id, product: me?.product ?? null },
+    });
+    if (me?.product && me.product !== 'premium') {
+      pushMessage({ role: 'dj', kind: 'error', text: 'Tu cuenta no es Premium: podré recomendarte música, pero no reproducirla desde aquí.' });
+    }
   } catch (error) {
     log.warn('No se pudo leer el usuario', error);
     setState('auth', { status: 'signed-in', user: null });
+  }
+
+  const missing = await missingScopes();
+  if (missing.length) {
+    pushMessage({
+      role: 'dj',
+      kind: 'error',
+      text: 'Faltan permisos de Spotify que necesito. Toca «Desconectar» y vuelve a conectar tu cuenta para concederlos.',
+      note: `Permisos faltantes: ${missing.join(', ')}`,
+    });
   }
 }
 
@@ -111,7 +130,7 @@ document.getElementById('connect-btn').addEventListener('click', async () => {
 document.getElementById('disconnect-btn').addEventListener('click', async () => {
   await logout();
   setState('auth', { status: 'signed-out', user: null });
-  showToast('Spotify desconectado');
+  showToast('Spotify desconectado. Se borraron los datos de música guardados.');
 });
 
 on('auth:changed', ({ signedIn, reason }) => {
@@ -120,6 +139,9 @@ on('auth:changed', ({ signedIn, reason }) => {
     pushMessage({ role: 'dj', kind: 'error', text: 'La sesión de Spotify caducó. Vuelve a conectar tu cuenta.' });
   }
 });
+
+await quota.init();
+cache.prune(); // limpia en segundo plano lo caducado
 
 if (!isDemo) {
   if (!window.isSecureContext) {

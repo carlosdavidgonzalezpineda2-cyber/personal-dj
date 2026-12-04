@@ -325,3 +325,17 @@ async function runListenBrainz(ctx) {
   const list = Array.isArray(res.body) ? res.body : [];
   return { r: { ok: res.ok && list.length > 0, status: res.status }, note: `${list.length} artistas similares para uno de tus artistas` };
 }
+
+// ReccoBeats: rasgos de audio de 5 canciones con la consulta directa por ID de Spotify.
+async function runReccoBeats(ctx) {
+  const ids = ctx.trackIds.slice(0, 5);
+  const res = await fetchJson(`${config.endpoints.reccobeats}/audio-features?ids=${ids.join(',')}`);
+  if (res.blocked) return { r: { ok: false, status: 0 }, note: 'El navegador bloqueó la petición (CORS o red). No se podrá usar desde la PWA sin un intermediario.' };
+  const items = res.body?.content ?? [];
+  const keys = items[0] ? ['energy', 'valence', 'danceability', 'tempo', 'acousticness'].filter((k) => k in items[0]) : [];
+  return {
+    r: { ok: res.ok, status: res.status },
+    note: `${items.length} de ${ids.length} canciones con rasgos; rasgos recibidos: ${keys.join(', ') || 'ninguno'}`,
+    forceVerdict: res.ok && !items.length ? 'unexpected' : undefined,
+  };
+}

@@ -10,7 +10,7 @@
 // archivos: cualquier cambio produce una versión nueva y el navegador la detecta.
 
 // <build:start>
-const VERSION = 'aff8efedd3';
+const VERSION = '7508dc9535';
 const ASSETS = [
   "./",
   "./index.html",
@@ -35,10 +35,18 @@ const ASSETS = [
   "./js/diagnostico/main.js",
   "./js/diagnostico/sdk-check.js",
   "./js/main.js",
+  "./js/net/http.js",
+  "./js/net/rate-limiter.js",
   "./js/pwa/install-prompt.js",
   "./js/pwa/network-status.js",
   "./js/pwa/register-sw.js",
+  "./js/services/listenbrainz.js",
+  "./js/services/musicbrainz.js",
+  "./js/services/reccobeats.js",
   "./js/spotify/api-client.js",
+  "./js/spotify/endpoints.js",
+  "./js/spotify/quota.js",
+  "./js/storage/cache.js",
   "./js/storage/db.js",
   "./js/ui/chat-view.js",
   "./js/ui/demo-data.js",

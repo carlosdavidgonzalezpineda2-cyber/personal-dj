@@ -4,14 +4,15 @@ Un DJ personal sobre Spotify con el que hablas como por WhatsApp. Es una PWA hec
 
 Publicada en https://carlosdavidgonzalezpineda2-cyber.github.io/personal-dj/
 
-## Estado: fases 0, 1 y 2
+## Estado: fases 0 a 4
 
 | Qué | Estado |
 | --- | --- |
 | Fase 0: diagnóstico contra tu cuenta real | Ejecutado el 4 dic 2026 en Android |
 | Fase 1: interfaz completa (móvil y escritorio) | Lista |
-| Fase 2: PWA instalable con interfaz disponible sin conexión | Lista |
-| Inicio de sesión PKCE, renovación del token y cierre de sesión | Funcionan (adelantados: el diagnóstico los necesita) |
+| Fase 2: PWA instalable con interfaz disponible sin conexión | Lista y probada en Android |
+| Fase 3: sesión PKCE (renovación segura entre pestañas, permisos faltantes, Premium) | Lista |
+| Fase 4: cliente de Spotify con caché, cuota y modo ahorro; MusicBrainz, ListenBrainz y ReccoBeats | Lista |
 | Intérprete, motor, reproductor, modos | Fases 5 a 9. La interfaz dice que aún no están; no los finge |
 
 ## Requisitos
@@ -86,12 +87,14 @@ personal-dj/
 │   ├── main.js, config.js
 │   ├── core/                      event-bus, store, logger (oculta secretos), errors
 │   ├── auth/                      pkce, auth, token-store, callback-page
-│   ├── spotify/api-client.js      401 → renueva; 429 por velocidad → reintenta; 429 por cuota → se detiene
-│   ├── storage/db.js              IndexedDB
+│   ├── spotify/                   api-client (caché, cuota, reintentos), endpoints, quota
+│   ├── services/                  musicbrainz, listenbrainz, reccobeats
+│   ├── net/                       http con reintentos, limitador de ritmo
+│   ├── storage/                   db (IndexedDB), cache (con caducidad)
 │   ├── diagnostico/               checks, sdk-check, main (fase 0)
 │   ├── pwa/                       register-sw, install-prompt, network-status (fase 2)
 │   └── ui/                        chat, mensajes, cabina, insignia de modo, estado, avisos, demo
-└── tests/                         test.html + pruebas de PKCE, registro y errores
+└── tests/                         test.html + pruebas de PKCE, sesión, API, caché, cuota y servicios
 ```
 
 Respecto al árbol aprobado se añaden `diagnostico.html` y `js/diagnostico/`, `js/auth/callback-page.js`, `js/ui/format.js`, `js/ui/toast.js`, `js/ui/demo-data.js` y dos hojas de estilo pequeñas.
@@ -120,12 +123,28 @@ python tools/build-sw.py          # reescribe la versión y la lista en sw.js
 python tools/build-sw.py --check  # comprueba que esté al día
 ```
 
+## 7. Cómo habla la app con Spotify y los demás servicios (fases 3 y 4)
+
+- **Una función por endpoint verificado** en `js/spotify/endpoints.js`. Los retirados (Recommendations, Related Artists, Audio Features, top tracks de artista, lecturas en lote) no existen en el código.
+- **Caché** en memoria e IndexedDB: catálogo 7 días, biblioteca 30 min a 6 h, géneros y rasgos 30 a 90 días. El reproductor y la cola nunca se guardan.
+- **Cuota por categoría** (`js/spotify/quota.js`): en modo SOLO DESCARGADAS se bloquean la búsqueda y los servicios externos antes de salir a la red. Si Spotify responde «cuota agotada», se pausa todo menos el reproductor hasta la hora que indique.
+- **Sesión:** si dos pestañas renuevan el token a la vez, un bloqueo compartido evita que una cierre la sesión de la otra. Si faltan permisos, el DJ pide reconectar. Desconectar borra los datos de música guardados.
+- **Servicios externos**, todos gratis y sin clave:
+  - MusicBrainz para géneros (1 petición por segundo, reintentos ante 503).
+  - ListenBrainz para artistas parecidos.
+  - ReccoBeats para energía, ánimo y tempo cuando conoce la canción.
+
+## Comprobaciones antes de publicar
+
+1. `python tools/build-sw.py`
+2. http://127.0.0.1:8888/tests/test.html : deben pasar todas (36 de 36 en la fase 4). Las pruebas usan una base de datos aparte y no tocan tu sesión.
+
 ## Seguridad
 
 - No hay Client Secret en ningún sitio.
 - El access token vive solo en memoria. El refresh token se guarda en IndexedDB, porque decidiste no tener que iniciar sesión cada vez.
 - El `code` y el `state` se borran de la barra de direcciones en cuanto llega `/callback`.
-- La política CSP de cada página solo permite conexiones a Spotify y a ReccoBeats.
+- La política CSP de cada página solo permite conexiones a Spotify, MusicBrainz, ListenBrainz y ReccoBeats.
 
 ## Problemas frecuentes
 

@@ -4,8 +4,8 @@
 import { config } from '../config.js';
 import { login, logout, restoreSession, grantedScopes } from '../auth/auth.js';
 import { userMessage } from '../core/errors.js';
-import { buildChecks } from './checks.js?v=3';
-import { checkPlaybackSdk } from './sdk-check.js?v=3';
+import { buildChecks } from './checks.js?v=4';
+import { checkPlaybackSdk } from './sdk-check.js?v=4';
 import { registerServiceWorker } from '../pwa/register-sw.js';
 import { on } from '../core/event-bus.js';
 
@@ -123,7 +123,9 @@ async function runAll() {
         const { r, note, forceVerdict } = await check.run();
         result = { verdict: forceVerdict ?? verdictFor(check.expect, r), status: r?.status ?? 0, note: note ?? '' };
       } catch (error) {
-        result = { verdict: 'error', status: error.status ?? 0, note: userMessage(error) };
+        // Para errores propios de Spotify, el mensaje para el usuario; para fallos de código, el detalle técnico.
+        const note = error?.code ? userMessage(error) : `Error interno: ${error?.message ?? error}`;
+        result = { verdict: 'error', status: error.status ?? 0, note };
       }
     }
     setRow(row, result);
