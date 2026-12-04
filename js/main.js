@@ -1,0 +1,126 @@
+// Arranque de PERSONAL DJ.
+// Fase 1: interfaz completa + conexión real con Spotify (inicio de sesión y nombre).
+// El intérprete (fase 7), el motor (fase 8) y el reproductor (fase 5) todavía no están:
+// la interfaz lo dice en vez de fingir.
+
+import { getState, setState } from './core/store.js';
+import { on } from './core/event-bus.js';
+import { userMessage } from './core/errors.js';
+import { createLogger } from './core/logger.js';
+import { login, logout, restoreSession } from './auth/auth.js';
+import { api } from './spotify/api-client.js';
+import { initChatView, pushMessage } from './ui/chat-view.js';
+import { initPlayerBar } from './ui/player-bar.js';
+import { initModeBadge } from './ui/mode-badge.js';
+import { initStatusIndicator } from './ui/status-indicator.js';
+import { showToast } from './ui/toast.js';
+
+const log = createLogger('main');
+const params = new URLSearchParams(window.location.search);
+const isDemo = params.has('demo');
+
+initModeBadge();
+initStatusIndicator();
+initPlayerBar();
+initChatView();
+
+// ---------- Red ----------
+window.addEventListener('online', () => setState('network', 'online'));
+window.addEventListener('offline', () => setState('network', 'offline'));
+
+// ---------- Demostración ----------
+if (isDemo) {
+  const { demoState } = await import('./ui/demo-data.js');
+  document.getElementById('demo-banner').hidden = false;
+  setState('demo', true);
+  if (params.get('modo') === 'ahorro') setState('mode', 'ahorro');
+  for (const message of demoState.messages) pushMessage(message);
+  setState('player', demoState.player);
+  setState('queue', demoState.queue);
+} else {
+  pushMessage({
+    role: 'dj',
+    text: [
+      'Hola. Soy tu DJ. Dime qué quieres escuchar como si me escribieras por WhatsApp.',
+      'Primero conecta tu cuenta de Spotify con el botón de arriba.',
+    ],
+    chips: ['Algo tranqui', 'Parecido a Frank Ocean', 'Sorpréndeme'],
+  });
+}
+
+// ---------- Sesión con Spotify ----------
+async function loadUser() {
+  try {
+    const { data } = await api.get('/me');
+    setState('auth', { status: 'signed-in', user: { id: data?.id, name: data?.display_name || data?.id } });
+  } catch (error) {
+    log.warn('No se pudo leer el usuario', error);
+    setState('auth', { status: 'signed-in', user: null });
+  }
+}
+
+document.getElementById('connect-btn').addEventListener('click', async () => {
+  setState('auth', { status: 'signing-in' });
+  try {
+    await login({ returnTo: window.location.pathname });
+  } catch (error) {
+    setState('auth', { status: 'error' });
+    showToast(error.message);
+  }
+});
+
+document.getElementById('disconnect-btn').addEventListener('click', async () => {
+  await logout();
+  setState('auth', { status: 'signed-out', user: null });
+  showToast('Spotify desconectado');
+});
+
+on('auth:changed', ({ signedIn, reason }) => {
+  if (!signedIn && reason === 'expired') {
+    setState('auth', { status: 'signed-out', user: null });
+    pushMessage({ role: 'dj', kind: 'error', text: 'La sesión de Spotify caducó. Vuelve a conectar tu cuenta.' });
+  }
+});
+
+if (!isDemo) {
+  if (!window.isSecureContext) {
+    pushMessage({
+      role: 'dj',
+      kind: 'error',
+      text: 'Abre la app desde http://127.0.0.1:8888 o por HTTPS. Con otra dirección el navegador bloquea el inicio de sesión.',
+    });
+  } else if (await restoreSession()) {
+    await loadUser();
+  }
+}
+
+// ---------- Conversación (fase 1) ----------
+on('chat:submit', async ({ text }) => {
+  pushMessage({ role: 'user', text });
+  setState('dj', { status: 'thinking' });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  setState('dj', { status: 'idle' });
+
+  const { auth, demo } = getState();
+  if (demo) {
+    pushMessage({ role: 'dj', text: 'En la demostración todavía no entiendo pedidos. El intérprete llega en la fase 7.' });
+  } else if (auth.status !== 'signed-in') {
+    pushMessage({ role: 'dj', text: 'Primero conecta tu cuenta de Spotify con el botón de arriba.' });
+  } else {
+    pushMessage({
+      role: 'dj',
+      text: 'Te leí, pero todavía no sé interpretar pedidos: eso llega en la fase 7. Por ahora la conexión con Spotify ya funciona.',
+    });
+  }
+});
+
+// ---------- Controles del reproductor ----------
+on('player:command', () => {
+  if (getState().demo) showToast('Demostración: este botón todavía no controla Spotify.');
+  // Fase 5: aquí se conectará el reproductor real.
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  log.error('Error no controlado', event.reason);
+  showToast(userMessage(event.reason));
+});

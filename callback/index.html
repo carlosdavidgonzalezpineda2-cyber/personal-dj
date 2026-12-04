@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://accounts.spotify.com; img-src 'self' data:; base-uri 'self'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>Conectando con Spotify · Personal DJ</title>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/callback.css">
+  <script type="module" src="../js/auth/callback-page.js"></script>
+</head>
+<body class="callback">
+  <main class="callback__panel" aria-live="polite">
+    <div class="callback__disc" aria-hidden="true"></div>
+    <h1 class="callback__title" id="callback-title">Conectando con Spotify…</h1>
+    <p class="callback__text" id="callback-text">Esto tarda un segundo.</p>
+    <a class="button button--ghost callback__back" id="callback-back" href="../" hidden>Volver al DJ</a>
+  </main>
+</body>
+</html>

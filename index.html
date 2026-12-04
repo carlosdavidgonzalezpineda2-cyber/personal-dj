@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1c1830">
+  <meta name="description" content="Tu DJ personal sobre Spotify: pídele música como si le escribieras por WhatsApp.">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' https://sdk.scdn.co; style-src 'self'; font-src 'self'; img-src 'self' data: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com; connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://*.spotify.com https://*.scdn.co wss://*.spotify.com https://api.reccobeats.com; frame-src https://sdk.scdn.co https://*.spotify.com; media-src 'self' blob: https:; base-uri 'self'; form-action 'self'">
+  <link rel="icon" href="data:,">
+  <title>Personal DJ</title>
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-mode="buscador">
+  <a class="skip-link" href="#composer-input">Ir a escribir al DJ</a>
+
+  <p class="demo-banner" id="demo-banner" hidden>
+    Vista de demostración con datos de ejemplo. Nada de esto viene de Spotify ni lo controla.
+    <a href="./">Salir de la demostración</a>
+  </p>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand__disc" aria-hidden="true"></span>
+        <div class="brand__text">
+          <h1 class="brand__name">Personal DJ</h1>
+          <p class="brand__status" id="dj-status" role="status">Listo</p>
+        </div>
+      </div>
+
+      <div class="topbar__side">
+        <p class="mode-badge" id="mode-badge" role="status" aria-label="Modo activo: Buscador">
+          <span class="mode-badge__dot" aria-hidden="true"></span>
+          <span class="mode-badge__label" id="mode-label">BUSCADOR</span>
+        </p>
+        <div class="connection" id="connection" data-state="signed-out">
+          <span class="connection__dot" aria-hidden="true"></span>
+          <span class="connection__text" id="connection-text">Spotify sin conectar</span>
+          <button class="button button--small" id="connect-btn" type="button" aria-label="Conectar Spotify">Conectar<span class="wide-only"> Spotify</span></button>
+          <button class="button button--small button--ghost" id="disconnect-btn" type="button" hidden>Desconectar</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="chat" id="chat">
+      <ol class="chat__log" id="chat-log" aria-label="Conversación con el DJ" aria-live="polite"></ol>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <label class="visually-hidden" for="composer-input">Escribe al DJ</label>
+        <textarea class="composer__input" id="composer-input" rows="1" maxlength="500"
+                  placeholder="Pídele algo, por ejemplo «algo tranqui para estudiar»"
+                  enterkeyhint="send"></textarea>
+        <button class="composer__send" id="composer-send" type="submit" aria-label="Enviar al DJ" disabled>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </form>
+    </main>
+
+    <aside class="deck" id="deck" data-expanded="false" aria-label="Reproducción">
+      <div class="deck__line" aria-hidden="true"><div class="deck__line-fill" id="deck-line-fill"></div></div>
+
+      <button class="deck__handle" id="deck-handle" type="button" aria-expanded="false" aria-controls="deck-panel">
+        <span class="visually-hidden">Mostrar reproducción completa</span>
+      </button>
+
+      <div class="deck__now">
+        <div class="disc" id="disc" data-spinning="false" aria-hidden="true">
+          <div class="disc__label" id="disc-label"></div>
+        </div>
+        <div class="deck__meta">
+          <p class="deck__state" id="deck-state">Nada sonando</p>
+          <p class="deck__title" id="deck-title">Aún no hay sesión</p>
+          <p class="deck__artist" id="deck-artist"></p>
+        </div>
+      </div>
+
+      <div class="deck__panel" id="deck-panel">
+        <div class="deck__timeline">
+          <span class="deck__time" id="deck-elapsed">0:00</span>
+          <div class="progress" id="deck-progress" role="progressbar" aria-label="Progreso de la canción" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress__fill" id="deck-progress-fill"></div>
+          </div>
+          <span class="deck__time" id="deck-duration">0:00</span>
+        </div>
+
+        <div class="deck__volume">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/></svg>
+          <label class="visually-hidden" for="deck-volume">Volumen</label>
+          <input class="range" id="deck-volume" type="range" min="0" max="100" value="60" disabled>
+        </div>
+
+        <p class="deck__device" id="deck-device">Sin dispositivo de Spotify</p>
+
+        <section class="upnext" aria-labelledby="upnext-title">
+          <h2 class="upnext__title" id="upnext-title">A continuación</h2>
+          <ol class="upnext__list" id="upnext-list"></ol>
+          <p class="upnext__empty" id="upnext-empty">Cuando le pidas música al DJ, aquí verás qué eligió y qué ya está en la cola de Spotify.</p>
+        </section>
+      </div>
+
+      <div class="deck__controls">
+        <button class="control" id="ctl-prev" type="button" aria-label="Canción anterior" disabled>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 5v14M19 5l-10 7 10 7V5z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="control control--main" id="ctl-play" type="button" aria-label="Reproducir" disabled>
+          <svg class="icon-play" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 5l11 7-11 7V5z" fill="currentColor"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
+        </button>
+        <button class="control" id="ctl-next" type="button" aria-label="Siguiente canción" disabled>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M18 5v14M5 5l10 7-10 7V5z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+</body>
+</html>

@@ -1,0 +1,67 @@
+/* Tokens de diseño de PERSONAL DJ.
+   Idea: una cabina nocturna. Fondo ciruela profundo, texto color papel,
+   y un acento que cambia con el modo: azul de búsqueda en BUSCADOR,
+   ámbar de batería baja en AHORRO. El disco que gira es el único gesto llamativo. */
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('../assets/fonts/bricolage-grotesque-latin-wght-normal.woff2') format('woff2');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Paleta base */
+  --c-noche: #1c1830;      /* fondo */
+  --c-tablero: #252040;    /* superficies */
+  --c-surco: #322a52;      /* superficies elevadas, burbuja del usuario */
+  --c-borde: #3f3664;      /* bordes y separadores */
+  --c-papel: #f3eee3;      /* texto principal */
+  --c-lavanda: #aca4c4;    /* texto secundario */
+  --c-tenue: #7d7499;      /* texto terciario, deshabilitado */
+  --c-error: #ff8b7a;
+
+  /* Acentos por modo */
+  --c-buscador: #8fb4ff;
+  --c-ahorro: #f4b740;
+  --accent: var(--c-buscador);
+  --accent-ink: #14112a;   /* texto sobre el acento */
+
+  /* Tipografía: una sola familia, escala 13 / 15 / 17 / 22 / 30 */
+  --font: 'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-xs: 0.8125rem;
+  --fs-sm: 0.9375rem;
+  --fs-md: 1.0625rem;
+  --fs-lg: 1.375rem;
+  --fs-xl: 1.875rem;
+  --lh-tight: 1.2;
+  --lh-body: 1.5;
+
+  /* Espaciado en pasos de 4 */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* Radios según jerarquía: los controles son píldoras, los paneles no */
+  --r-sm: 6px;
+  --r-md: 12px;
+  --r-pill: 999px;
+
+  --header-h: 64px;
+  --player-h: 76px;
+  --composer-h: 72px;
+  --aside-w: 360px;
+
+  --focus: 0 0 0 3px var(--c-noche), 0 0 0 5px var(--accent);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* El modo AHORRO tiñe la interfaz de ámbar. */
+[data-mode='ahorro'] {
+  --accent: var(--c-ahorro);
+}

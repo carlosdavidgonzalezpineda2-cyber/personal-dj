@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1c1830">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' https://sdk.scdn.co; style-src 'self'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://*.spotify.com https://*.scdn.co wss://*.spotify.com https://api.reccobeats.com; frame-src https://sdk.scdn.co https://*.spotify.com; media-src 'self' blob: https:; base-uri 'self'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>Diagnóstico · Personal DJ</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/diagnostico.css">
+  <script type="module" src="js/diagnostico/main.js"></script>
+</head>
+<body class="diag">
+  <main class="diag__main">
+    <header class="diag__header">
+      <a class="diag__back" href="./">Personal DJ</a>
+      <h1 class="diag__title">Diagnóstico de Spotify</h1>
+      <p class="diag__lead">Prueba, con tu cuenta y tu Client ID, qué funciones de Spotify responden de verdad. No reproduce música ni cambia nada en tu cuenta.</p>
+      <p class="diag__session" id="diag-session">Comprobando sesión…</p>
+      <p class="diag__meta" id="diag-meta"></p>
+    </header>
+
+    <div class="diag__actions">
+      <button class="button button--primary" id="diag-connect" type="button" hidden>Conectar Spotify</button>
+      <button class="button button--primary" id="diag-run" type="button" hidden>Ejecutar diagnóstico</button>
+      <button class="button" id="diag-sdk" type="button" hidden>Probar el reproductor del navegador</button>
+      <button class="button" id="diag-copy" type="button" hidden disabled>Copiar informe</button>
+      <button class="button button--ghost" id="diag-logout" type="button" hidden>Desconectar Spotify</button>
+    </div>
+
+    <p class="diag__summary" id="diag-summary" role="status" hidden></p>
+    <div class="diag__results" id="diag-results" aria-live="polite"></div>
+  </main>
+</body>
+</html>

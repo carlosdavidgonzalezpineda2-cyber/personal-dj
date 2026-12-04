@@ -1,0 +1,149 @@
+/* Estructura: móvil primero.
+   Móvil: cabecera, chat y reproductor compacto abajo; el reproductor se despliega como hoja.
+   Escritorio (≥ 960 px): chat a la izquierda y la cabina de reproducción fija a la derecha. */
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'topbar'
+    'chat'
+    'deck';
+}
+
+.topbar { grid-area: topbar; }
+.chat   { grid-area: chat; }
+.deck   { grid-area: deck; }
+
+/* ---------- Cabecera ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--header-h);
+  padding: var(--s-3) var(--s-4);
+  padding-top: max(var(--s-3), env(safe-area-inset-top));
+  border-bottom: 1px solid var(--c-borde);
+}
+
+.topbar__side {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ---------- Chat ---------- */
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat__log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: var(--s-5) var(--s-4) var(--s-4);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  scroll-padding-bottom: var(--s-5);
+}
+
+.chat__log > * {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.composer {
+  width: 100%;
+  max-width: calc(44rem + 2 * var(--s-4));
+  margin-inline: auto;
+  padding: var(--s-2) var(--s-4) var(--s-3);
+}
+
+/* ---------- Cabina (móvil, plegada) ---------- */
+.deck {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'now controls';
+  align-items: center;
+  gap: var(--s-3);
+  min-height: var(--player-h);
+  padding: var(--s-3) var(--s-4);
+  padding-bottom: max(var(--s-3), env(safe-area-inset-bottom));
+  background: var(--c-tablero);
+  border-top: 1px solid var(--c-borde);
+}
+
+.deck__now      { grid-area: now; }
+.deck__controls { grid-area: controls; }
+.deck__panel    { display: none; }
+
+/* Cabina desplegada en móvil: hoja que cubre casi toda la pantalla.
+   En columna con orden explícito: disco, progreso, controles, volumen, dispositivo, cola. */
+.deck[data-expanded='true'] {
+  position: fixed;
+  inset: 8dvh 0 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-4);
+  padding: var(--s-2) var(--s-5) max(var(--s-5), env(safe-area-inset-bottom));
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  border: 1px solid var(--c-borde);
+  box-shadow: 0 -24px 64px rgb(8 6 20 / 0.6);
+  overflow-y: auto;
+}
+
+.deck[data-expanded='true'] .deck__panel { display: contents; }
+
+/* ---------- Escritorio ---------- */
+@media (min-width: 960px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr) var(--aside-w);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'topbar topbar'
+      'chat   deck';
+  }
+
+  .deck,
+  .deck[data-expanded='true'] {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--s-4);
+    padding: var(--s-6) var(--s-5) var(--s-5);
+    border: 0;
+    border-left: 1px solid var(--c-borde);
+    border-radius: 0;
+    box-shadow: none;
+    overflow-y: auto;
+  }
+
+  .deck__panel { display: contents; }
+
+  .chat__log { padding-inline: var(--s-6); }
+}
